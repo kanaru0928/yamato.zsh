@@ -36,6 +36,7 @@
 - 1 つの PR では 1 つの関心ごとを扱い、その関心ごとに必要な実装・テスト・リファクタリングをまとめる。
 - PR はユーザーから作成の指示を受けてから作成する。タイトルは日本語の Conventional Commits 形式にする。
 - PR の本文は [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) に従い、実装に合わせて更新する。
+- PR 本文の「確認方法」には、実行したコマンドまたは再現可能な操作手順と結果を具体的に書く。「テスト通過」など結果だけの記載は避ける。結果に影響する環境条件を添え、未実施の確認は理由を書く。
 - PR のマージで完了する Issue は `Closes owner/repository#番号` 形式で本文に記載する。該当 Issue が不明な場合はユーザーに確認する。
 - レビュー指摘への対応は、関連する資料や議論を優先する。判断に必要な情報が不明ならユーザーに確認する。
 - Stacked PR には `gh stack link`、`gh stack sync`、`gh stack merge` を使う。
