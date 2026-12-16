@@ -40,9 +40,8 @@ export YAMATO_DUMMY_TTL_MS=5000
 
 ## PTY テスト
 
-zsh 5.9 と Python 3 の標準ライブラリで、対話シェルへの入力と端末出力を確認します。
+zsh 5.9 を使い、対話シェルへの入力と端末出力を確認します。
 
 ```sh
-cargo build
-python3 tests/prompt.py -v
+cargo test
 ```
