@@ -17,11 +17,11 @@ request() {
   return 1
 }
 
+# Write the whole reply at once. zle runs fd handlers only when no key is
+# pending, so a split reply lets the next key arrive before "done" is read.
 reply() {
   local -i expires=$((EPOCHREALTIME * 1000 + YAMATO_DUMMY_TTL_MS))
-  print -r -- "$id directory $expires"$'\t'"head=$1"
-  print -r -- "$id tools $expires"$'\t'
-  print -r -- "$id done"
+  print -r -- "$id directory $expires"$'\t'"head=$1"$'\n'"$id tools $expires"$'\t'$'\n'"$id done"
 }
 
 dummy() {
