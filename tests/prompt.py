@@ -23,11 +23,11 @@ bindkey '^]' _snapshot
 
 
 class Prompt(unittest.TestCase):
-    def start(self, delay=300, ttl=5000, child=None):
+    def start(self, delay=300, ttl=5000, child=None, after_plugin=""):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         home = Path(directory.name)
-        (home / ".zshrc").write_text(RC)
+        (home / ".zshrc").write_text(RC + after_plugin)
         binary = ROOT / "target/debug/yamato"
         if child:
             binary = home / "child"
@@ -134,6 +134,55 @@ class Prompt(unittest.TestCase):
         self.send(b"unset VIRTUAL_ENV\r")
         self.assertNotIn(b"dummy:", self.expect(ARROW))
         self.snapshot(b"3,5,empty,,0,")
+
+    def test_later_precmd_changes_path_after_cd(self):
+        self.start(after_plugin="""
+_update_path() {
+  if [[ $PWD == / ]]; then
+    PATH=/yamato-test:$PATH
+  fi
+}
+add-zsh-hook precmd _update_path
+""")
+        self.expect(b"dummy:1 " + ARROW)
+        self.send(b"cd /\r")
+        self.assertNotIn(b"dummy:", self.expect(ARROW))
+        self.send(b"x")
+        self.assertNotIn(b"dummy:", self.expect(b"x"))
+        self.assertNotIn(b"dummy:", self.expect(b"dummy:2 " + ARROW))
+        self.snapshot(b"2,2,final,2,1,x")
+
+    def test_later_precmd_replaces_fresh_context_on_empty_enter(self):
+        self.start(after_plugin="""
+_update_venv() {
+  if (( ++prompts == 2 )); then
+    VIRTUAL_ENV=/yamato-test
+  fi
+}
+add-zsh-hook precmd _update_venv
+""")
+        self.expect(b"dummy:1 " + ARROW)
+        self.send(b"\r")
+        self.assertNotIn(b"dummy:", self.expect(ARROW))
+        self.expect(b"dummy:2 " + ARROW)
+        self.snapshot(b"2,2,final,2,0,")
+        self.send(b"\r")
+        self.expect(b"dummy:2 " + ARROW)
+        self.snapshot(b"2,2,final,2,0,")
+
+    def test_later_precmd_coalesces_changes_while_busy(self):
+        self.start(delay=500, after_plugin="""
+_update_venv() {
+  VIRTUAL_ENV=/yamato-test/$PWD
+}
+add-zsh-hook precmd _update_venv
+""")
+        self.send(b"cd /\rcd /tmp\r" + b"\r" * 10)
+        for _ in range(12):
+            self.assertNotIn(b"dummy:", self.expect(ARROW))
+        self.snapshot(b"1,3,empty,,0,")
+        self.assertNotIn(b"dummy:1", self.expect(b"dummy:2 " + ARROW))
+        self.snapshot(b"2,3,final,2,0,")
 
     def test_commands_during_refresh_need_only_one_more_fetch(self):
         self.start(delay=400)

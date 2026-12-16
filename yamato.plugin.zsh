@@ -4,12 +4,12 @@
 autoload -Uz add-zsh-hook add-zle-hook-widget
 typeset -g _yamato_state=empty _yamato_value='' _yamato_expires=0
 typeset -g _yamato_pwd _yamato_path _yamato_venv
-typeset -gi _yamato_context=0 _yamato_command=0
+typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
 typeset -gi _yamato_fd=-1 _yamato_id=0
 typeset -g _yamato_active='' _yamato_buffer=''
 
 _yamato_render() {
-  PROMPT="${_yamato_value:+dummy:$_yamato_value }❯ "
+  PROMPT="${1:+dummy:$1 }❯ "
 }
 
 _yamato_preexec() {
@@ -24,6 +24,21 @@ _yamato_same_context() {
 
 _yamato_precmd() {
   emulate -L zsh
+  _yamato_new_prompt=1
+  # ZLE paints once before line-init. Don't expose the previous value
+  # while another precmd hook can still change the context.
+  if [[ ${precmd_functions[-1]} == _yamato_precmd ]] && _yamato_same_context; then
+    _yamato_render "$_yamato_value"
+  else
+    _yamato_render
+  fi
+}
+
+_yamato_line_init() {
+  emulate -L zsh
+  # Sample once per primary prompt, after all precmd hooks have run.
+  [[ $CONTEXT == start ]] && (( _yamato_new_prompt )) || return 0
+  _yamato_new_prompt=0
   if ! _yamato_same_context; then
     _yamato_pwd=$PWD
     _yamato_path=$PATH
@@ -39,7 +54,9 @@ _yamato_precmd() {
   else
     _yamato_state=stale
   fi
-  _yamato_render
+  local previous=$PROMPT
+  _yamato_render "$_yamato_value"
+  [[ $PROMPT == "$previous" ]] || zle reset-prompt
   _yamato_send
 }
 
@@ -77,7 +94,7 @@ _yamato_accept() {
   _yamato_expires=$2
   [[ $_yamato_value != "$3" ]] || return 0
   _yamato_value=$3
-  _yamato_render
+  _yamato_render "$_yamato_value"
   zle reset-prompt
 }
 
@@ -106,6 +123,7 @@ _yamato_receive() {
 
 _yamato_start() {
   emulate -L zsh
+  [[ $CONTEXT == start ]] || return 0
   local REPLY
   add-zle-hook-widget -d line-init _yamato_start
   zle -R
@@ -123,4 +141,5 @@ _yamato_start() {
 zle -N _yamato_receive
 add-zsh-hook preexec _yamato_preexec
 add-zsh-hook precmd _yamato_precmd
+add-zle-hook-widget line-init _yamato_line_init
 add-zle-hook-widget line-init _yamato_start
