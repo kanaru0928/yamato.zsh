@@ -69,6 +69,8 @@ impl Prompt {
         command.args(["-di"]);
         command.cwd(env!("CARGO_MANIFEST_DIR"));
         command.env("TERM", "xterm-256color");
+        // The prompt is multibyte, so do not depend on the runner's locale.
+        command.env("LC_ALL", "C.UTF-8");
         command.env("ZDOTDIR", home.path());
         command.env("YAMATO_BIN", binary);
         command.env("YAMATO_DUMMY_DELAY_MS", delay.to_string());
