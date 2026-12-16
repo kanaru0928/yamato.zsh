@@ -1,11 +1,11 @@
 #![cfg(unix)]
 
-use expectrl::{Expect, session::OsSession};
+use portable_pty::{Child, CommandBuilder, PtySize, native_pty_system};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use std::{
-    fs,
-    io::Write,
-    os::unix::fs::PermissionsExt,
-    process::Command,
+    fs::{self, File},
+    io::{Read, Write},
+    os::{fd::BorrowedFd, unix::fs::PermissionsExt},
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -23,7 +23,11 @@ bindkey '^]' _snapshot
 "#;
 
 struct Prompt {
-    session: OsSession,
+    master: Option<File>,
+    child: Box<dyn Child + Send + Sync>,
+    pending: Vec<u8>,
+    timeout: Duration,
+    finished: bool,
     _home: TempDir,
     started: Instant,
 }
@@ -44,20 +48,28 @@ impl Prompt {
         } else {
             env!("CARGO_BIN_EXE_yamato").into()
         };
-        let mut command = Command::new("zsh");
-        command
-            .args(["-di"])
-            .current_dir(env!("CARGO_MANIFEST_DIR"))
-            .env("TERM", "xterm-256color")
-            .env("ZDOTDIR", home.path())
-            .env("YAMATO_BIN", binary)
-            .env("YAMATO_DUMMY_DELAY_MS", delay.to_string())
-            .env("YAMATO_DUMMY_TTL_MS", ttl.to_string());
+        let mut command = CommandBuilder::new("zsh");
+        command.args(["-di"]);
+        command.cwd(env!("CARGO_MANIFEST_DIR"));
+        command.env("TERM", "xterm-256color");
+        command.env("ZDOTDIR", home.path());
+        command.env("YAMATO_BIN", binary);
+        command.env("YAMATO_DUMMY_DELAY_MS", delay.to_string());
+        command.env("YAMATO_DUMMY_TTL_MS", ttl.to_string());
         let started = Instant::now();
-        let mut session = OsSession::spawn(command).unwrap();
-        session.set_expect_timeout(Some(Duration::from_secs(3)));
+        let pair = native_pty_system().openpty(PtySize::default()).unwrap();
+        let child = pair.slave.spawn_command(command).unwrap();
+        drop(pair.slave);
+        // The master stays open while this borrowed descriptor is duplicated.
+        let fd = unsafe { BorrowedFd::borrow_raw(pair.master.as_raw_fd().unwrap()) };
+        let master = File::from(fd.try_clone_to_owned().unwrap());
+        drop(pair.master);
         let mut prompt = Self {
-            session,
+            master: Some(master),
+            child,
+            pending: Vec::new(),
+            timeout: Duration::from_secs(3),
+            finished: false,
             _home: home,
             started,
         };
@@ -65,14 +77,48 @@ impl Prompt {
         prompt
     }
     fn send(&mut self, input: &str) {
-        self.session.write_all(input.as_bytes()).unwrap();
+        self.master
+            .as_mut()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
     }
     fn expect(&mut self, marker: &str) -> String {
-        let captures = self
-            .session
-            .expect(marker)
-            .unwrap_or_else(|e| panic!("waiting for {marker:?}: {e}"));
-        String::from_utf8_lossy(captures.before()).into_owned()
+        let deadline = Instant::now() + self.timeout;
+        loop {
+            if let Some(pos) = self
+                .pending
+                .windows(marker.len())
+                .position(|w| w == marker.as_bytes())
+            {
+                let matched: Vec<_> = self.pending.drain(..pos + marker.len()).collect();
+                return String::from_utf8_lossy(&matched[..pos]).into_owned();
+            }
+            let remaining = deadline
+                .checked_duration_since(Instant::now())
+                .unwrap_or_default();
+            assert!(
+                !remaining.is_zero(),
+                "missing {marker:?} in {:?}",
+                String::from_utf8_lossy(&self.pending)
+            );
+            let timeout = Timespec {
+                tv_sec: remaining.as_secs() as _,
+                tv_nsec: remaining.subsec_nanos() as _,
+            };
+            let master = self.master.as_mut().unwrap();
+            let mut fds = [PollFd::new(&*master, PollFlags::IN)];
+            match poll(&mut fds, Some(&timeout)) {
+                Err(rustix::io::Errno::INTR) => continue,
+                Err(e) => panic!("poll: {e}"),
+                Ok(0) => continue,
+                Ok(_) => {}
+            }
+            let mut buf = [0; 8192];
+            let n = master.read(&mut buf).expect("reading PTY");
+            assert!(n > 0, "zsh exited while waiting for {marker:?}");
+            self.pending.extend_from_slice(&buf[..n]);
+        }
     }
     fn snapshot(&mut self, expected: &str) -> String {
         self.send("\x1d");
@@ -81,6 +127,73 @@ impl Prompt {
     fn delay(ms: u64) {
         sleep(Duration::from_millis(ms));
     }
+
+    fn close(&mut self) -> Result<(), String> {
+        if self.finished {
+            return Ok(());
+        }
+        drop(self.master.take());
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(_)) => {
+                    self.finished = true;
+                    return Ok(());
+                }
+                Ok(None) if Instant::now() < deadline => sleep(Duration::from_millis(10)),
+                result => {
+                    let killed = self.child.kill();
+                    let reaped = self.child.wait();
+                    self.finished = true;
+                    return Err(format!(
+                        "zsh did not exit after PTY close: {result:?}; kill: {killed:?}; wait: {reaped:?}"
+                    ));
+                }
+            }
+        }
+    }
+}
+
+impl Drop for Prompt {
+    fn drop(&mut self) {
+        if let Err(error) = self.close() {
+            if !std::thread::panicking() {
+                panic!("{error}");
+            }
+            eprintln!("{error}");
+        }
+    }
+}
+
+#[test]
+fn pty_read_preserves_unmatched_output() {
+    let mut p = Prompt::start(300, 5000, None, "");
+    p.send("print -rn -- 'first''-marker''second''-marker'\r");
+    p.expect("first-marker");
+    p.expect("second-marker");
+}
+
+#[test]
+fn pty_read_times_out_and_can_resume() {
+    let mut p = Prompt::start(3000, 5000, None, "");
+    p.timeout = Duration::from_millis(100);
+    let start = Instant::now();
+    let result =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.expect("never-arrives")));
+    assert!(result.is_err());
+    assert!(start.elapsed() >= p.timeout);
+    p.timeout = Duration::from_secs(3);
+    p.snapshot("1,1,empty,,0,");
+}
+
+#[test]
+fn pty_close_reaps_unresponsive_shell() {
+    let mut p = Prompt::start(300, 5000, None, "");
+    p.send("trap '' HUP; zmodload zsh/zselect; print -r -- REA''DY; while true; do zselect -t 50; done\r");
+    p.expect("READY");
+    let started = Instant::now();
+    assert!(p.close().is_err());
+    assert!(started.elapsed() >= Duration::from_secs(1));
 }
 
 #[test]
@@ -310,7 +423,7 @@ fn commands_during_refresh_need_one_more_fetch() {
 #[test]
 fn stalled_child_does_not_block_input() {
     let mut p = Prompt::start(300, 5000, Some("zselect -t 3000"), "");
-    p.session.set_expect_timeout(Some(Duration::from_secs(1)));
+    p.timeout = Duration::from_secs(1);
     p.send(&format!("{}echo alive\r", "\r".repeat(100)));
     p.expect("alive\r\n");
     p.snapshot("1,1,empty,,0,");
