@@ -18,7 +18,7 @@ request() {
 }
 
 reply() {
-  local -i expires=$(( EPOCHREALTIME * 1000 + YAMATO_DUMMY_TTL_MS ))
+  local -i expires=$((EPOCHREALTIME * 1000 + YAMATO_DUMMY_TTL_MS))
   print -r -- "$id directory $expires"$'\t'"head=$1"
   print -r -- "$id tools $expires"$'\t'
   print -r -- "$id done"
@@ -27,7 +27,7 @@ reply() {
 dummy() {
   local -i count=0
   while request; do
-    zselect -t $(( YAMATO_DUMMY_DELAY_MS / 10 ))
-    reply $(( ++count ))
+    zselect -t $((YAMATO_DUMMY_DELAY_MS / 10))
+    reply $((++count))
   done
 }
