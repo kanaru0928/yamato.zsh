@@ -1,0 +1,216 @@
+use super::{ARROW, Prompt};
+
+#[test]
+fn real_two_lines_from_nested_repo_preserve_edit_and_refresh_after_cd() {
+    let mut p = Prompt::real(
+        r#"
+mkdir -p "$ZDOTDIR/project/src" "$ZDOTDIR/bin"
+cd "$ZDOTDIR/project"
+git init -q -b trunk
+touch Cargo.toml
+print -r -- '#!/bin/sh
+sleep 0.2
+echo rustc 1.82.0' > "$ZDOTDIR/bin/rustc"
+chmod +x "$ZDOTDIR/bin/rustc"
+PATH="$ZDOTDIR/bin:$PATH"
+cd src
+"#,
+    );
+    assert!(p.initial.ends_with("project/src\r\n"), "{:?}", p.initial);
+    p.send("echo ac\x02");
+    let left = "project/src git:trunk [?]";
+    p.expect(left);
+    let right = "rust v1.82.0";
+    p.expect(&format!(
+        "{left}{right:>width$}\r\n{ARROW}",
+        width = 79 - left.len()
+    ));
+    p.send("b\r");
+    p.expect("abc\r\n");
+    p.expect(ARROW);
+    p.send("cd /\r");
+    let line = p.expect(ARROW);
+    assert!(!line.contains("trunk") && !line.contains("rust v"));
+    assert!(line.contains("/"));
+}
+
+#[test]
+fn long_multibyte_context_and_literal_prompt_data() {
+    let mut p = Prompt::real(
+        r#"
+setopt prompt_subst prompt_bang
+mkdir -p "$ZDOTDIR/bin" "$ZDOTDIR/"'東京%F{red}!$(touch oops)'
+cd "$ZDOTDIR/"'東京%F{red}!$(touch oops)'
+git init -q -b 'test%F{red}!$(id)'
+touch package.json
+print -r -- '#!/bin/sh
+echo v20.1.2' > "$ZDOTDIR/bin/node"
+chmod +x "$ZDOTDIR/bin/node"
+PATH="$ZDOTDIR/bin:$PATH:${(l:6000::あ:):-}"
+"#,
+    );
+    assert!(
+        p.initial.contains("東京%F{red}!$(touch oops)"),
+        "{:?}",
+        p.initial
+    );
+    p.expect("git:test%F{red}!$(id)");
+    p.expect("node v20.1.2");
+    p.send("[[ ! -e oops ]] && print safe''-data\r");
+    p.expect("safe-data\r\n");
+}
+
+#[test]
+fn local_directory_without_backend_and_custom_order() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_BIN=/nonexistent
+YAMATO_LEFT=(venv dir)
+YAMATO_DIR_DEPTH=1
+VIRTUAL_ENV=/some/env
+mkdir "$ZDOTDIR/project"
+cd "$ZDOTDIR/project"
+"#,
+    );
+    assert!(p.initial.ends_with("env project\r\n"), "{:?}", p.initial);
+    p.send("echo still''-alive\r");
+    p.expect("still-alive\r\n");
+}
+
+#[test]
+fn narrow_header_drops_tools_and_never_wraps() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_DIR_DEPTH=1
+mkdir "$ZDOTDIR/東京"
+cd "$ZDOTDIR/東京"
+git init -q -b main
+touch package.json
+mkdir "$ZDOTDIR/bin"
+print -r -- '#!/bin/sh
+echo v20.1.2' > "$ZDOTDIR/bin/node"
+chmod +x "$ZDOTDIR/bin/node"
+PATH="$ZDOTDIR/bin:$PATH"
+"#,
+    );
+    let resize = |prompt: &Prompt, cols| {
+        rustix::termios::tcsetwinsize(
+            prompt.master.as_ref().unwrap(),
+            rustix::termios::Winsize {
+                ws_row: 24,
+                ws_col: cols,
+                ws_xpixel: 0,
+                ws_ypixel: 0,
+            },
+        )
+        .unwrap();
+    };
+    p.expect(&format!(
+        "東京 git:main [?]{:>62}\r\n{ARROW}",
+        "node v20.1.2"
+    ));
+    resize(&p, 20);
+    p.send("x");
+    p.expect(&format!("東京 git:main [?]\r\n{ARROW}"));
+    resize(&p, 60);
+    p.send("y");
+    p.expect(&format!(
+        "東京 git:main [?]{:>42}\r\n{ARROW}",
+        "node v20.1.2"
+    ));
+}
+
+#[test]
+fn tool_selection_and_transient_errors_are_isolated() {
+    let mut p = Prompt::real(
+        r#"
+mkdir -p "$ZDOTDIR/bin" "$ZDOTDIR/project"
+cd "$ZDOTDIR/project"
+touch Cargo.toml package.json go.mod
+print -r -- '#!/bin/sh
+test ! -e fail || exit 1
+echo rustc 1.90.0' > "$ZDOTDIR/bin/rustc"
+print -r -- '#!/bin/sh
+if test -e fail; then echo v22.1.0; else echo v20.0.0; fi' > "$ZDOTDIR/bin/node"
+print -r -- '#!/bin/sh
+touch unexpected' > "$ZDOTDIR/bin/go"
+chmod +x "$ZDOTDIR"/bin/*
+PATH="$ZDOTDIR/bin:$PATH"
+YAMATO_LEFT=(dir)
+YAMATO_RIGHT=(node rust)
+"#,
+    );
+    p.expect("node v20.0.0 rust v1.90.0");
+    p.send("touch fail\r");
+    p.expect("node v22.1.0 rust v1.90.0");
+    p.send("[[ ! -e unexpected ]] && print selec''ted\r");
+    p.expect("selected\r\n");
+}
+
+#[test]
+fn a_repo_boundary_stops_parent_project_detection() {
+    let mut p = Prompt::real(
+        r#"
+mkdir -p "$ZDOTDIR/bin" "$ZDOTDIR/project"
+touch "$ZDOTDIR/package.json"
+cd "$ZDOTDIR/project"
+git init -q -b boundary
+print -r -- '#!/bin/sh
+touch unexpected
+echo v22.0.0' > "$ZDOTDIR/bin/node"
+chmod +x "$ZDOTDIR/bin/node"
+PATH="$ZDOTDIR/bin:$PATH"
+YAMATO_RIGHT=(node)
+"#,
+    );
+    p.expect("git:boundary");
+    p.send("[[ ! -e unexpected ]] && touch child.js\r");
+    p.expect("node v22.0.0");
+}
+
+#[test]
+fn environment_changes_reach_the_running_backend() {
+    let mut p = Prompt::real(
+        r#"
+mkdir -p "$ZDOTDIR/skip" "$ZDOTDIR/bin" "$ZDOTDIR/project"
+cd "$ZDOTDIR/project"
+touch Cargo.toml "$ZDOTDIR/skip/rustc"
+print -r -- '#!/bin/sh
+echo "rustc ${RUSTUP_TOOLCHAIN-1.0.0}"' > "$ZDOTDIR/bin/rustc"
+chmod +x "$ZDOTDIR/bin/rustc"
+PATH=".:$ZDOTDIR/skip:$ZDOTDIR/bin:$PATH"
+export RUSTUP_TOOLCHAIN=1.2.3
+YAMATO_RIGHT=(rust)
+"#,
+    );
+    p.expect("rust v1.2.3");
+    p.send("export RUSTUP_TOOLCHAIN=2.0.0\r");
+    assert!(!p.expect(ARROW).contains("rust v1.2.3"));
+    p.expect("rust v2.0.0");
+    p.send("unset RUSTUP_TOOLCHAIN\r");
+    p.expect("rust v1.0.0");
+}
+
+#[test]
+fn failed_git_status_preserves_directory_and_does_not_spin() {
+    let mut p = Prompt::real(
+        r#"
+mkdir -p "$ZDOTDIR/bin" "$ZDOTDIR/repo/deep/src"
+cd "$ZDOTDIR/repo/deep/src"
+YAMATO_DIR_DEPTH=1
+print -r -- '#!/bin/sh
+if test "$1" = rev-parse; then cd ../.. && pwd -P; exit 0; fi
+echo attempt >> attempts
+exit 1' > "$ZDOTDIR/bin/git"
+chmod +x "$ZDOTDIR/bin/git"
+PATH="$ZDOTDIR/bin:$PATH"
+"#,
+    );
+    p.expect(&format!("repo/deep/src\r\n{ARROW}"));
+    p.send(&"\r".repeat(10));
+    for _ in 0..10 {
+        p.expect(ARROW);
+    }
+    p.send("print -r -- tries-$(wc -l < attempts | tr -d ' ')\r");
+    p.expect("tries-1\r\n");
+}

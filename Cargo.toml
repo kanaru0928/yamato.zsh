@@ -3,7 +3,13 @@ name = "yamato"
 version = "0.1.0"
 edition = "2024"
 
+[workspace]
+members = ["crates/yamato-core"]
+default-members = [".", "crates/yamato-core"]
+
 [dependencies]
+yamato-core = { path = "crates/yamato-core" }
+rustix = { version = "1", features = ["termios"] }
 
 [dev-dependencies]
 portable-pty = "0.9"

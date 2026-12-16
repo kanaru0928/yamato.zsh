@@ -306,4 +306,12 @@ dependencies = [
  "portable-pty",
  "rustix",
  "tempfile",
+ "yamato-core",
+]
+
+[[package]]
+name = "yamato-core"
+version = "0.1.0"
+dependencies = [
+ "rustix",
 ]
