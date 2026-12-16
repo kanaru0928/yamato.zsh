@@ -6,7 +6,8 @@ runs:
   steps:
     - id: image
       shell: bash
-      run: echo "os=${ImageOS}" >> "$GITHUB_OUTPUT"
+      # ImageOS is empty on ubuntu-slim, so read the release from the OS itself.
+      run: (. /etc/os-release && echo "os=$ID-$VERSION_ID-$(dpkg --print-architecture)") >> "$GITHUB_OUTPUT"
     - id: cache
       uses: actions/cache@v4
       with:
