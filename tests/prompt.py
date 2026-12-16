@@ -188,6 +188,14 @@ add-zsh-hook precmd _replace
         self.expect(b"dummy:1 " + ARROW)
         self.snapshot(b"1,1,final,1,0,")
 
+    def test_promptpercent_off_refreshes_after_command(self):
+        self.start(delay=100, after_plugin="unsetopt prompt_percent\n")
+        self.expect(b"dummy:1 " + ARROW)
+        self.send(b":\r")
+        self.expect(b"dummy:1 " + ARROW)
+        self.expect(b"dummy:2 " + ARROW)
+        self.snapshot(b"2,1,final,2,0,")
+
     def test_precmd_added_after_startup(self):
         self.start(after_plugin="""
 _later() {
