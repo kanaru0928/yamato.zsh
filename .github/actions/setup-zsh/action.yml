@@ -1,0 +1,23 @@
+name: Set up zsh
+description: Install zsh from cached Debian packages.
+
+runs:
+  using: composite
+  steps:
+    - id: image
+      shell: bash
+      run: echo "version=${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/apt-zsh
+        key: apt-zsh-${{ steps.image.outputs.version }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mkdir -p ~/.cache/apt-zsh/partial
+        sudo apt-get update
+        sudo apt-get install -y --download-only -o Dir::Cache::archives="$HOME/.cache/apt-zsh" zsh
+        sudo chown -R "$USER" ~/.cache/apt-zsh
+    - shell: bash
+      run: sudo dpkg -i ~/.cache/apt-zsh/*.deb
