@@ -6,12 +6,12 @@ runs:
   steps:
     - id: image
       shell: bash
-      run: echo "version=${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+      run: echo "os=${ImageOS}" >> "$GITHUB_OUTPUT"
     - id: cache
       uses: actions/cache@v4
       with:
         path: ~/.cache/apt-zsh
-        key: apt-zsh-${{ steps.image.outputs.version }}
+        key: apt-zsh-${{ steps.image.outputs.os }}
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
