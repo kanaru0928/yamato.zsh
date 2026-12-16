@@ -19,6 +19,7 @@ runs:
         mkdir -p ~/.cache/apt-zsh/partial
         sudo apt-get update
         sudo apt-get install -y --download-only -o Dir::Cache::archives="$HOME/.cache/apt-zsh" zsh
-        sudo chown -R "$USER" ~/.cache/apt-zsh
+        sudo rm -rf ~/.cache/apt-zsh/partial ~/.cache/apt-zsh/lock
+        sudo chown -R "$(id -u):$(id -g)" ~/.cache/apt-zsh
     - shell: bash
       run: sudo dpkg -i ~/.cache/apt-zsh/*.deb
