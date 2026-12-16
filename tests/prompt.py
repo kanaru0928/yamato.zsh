@@ -171,6 +171,23 @@ add-zsh-hook precmd _replace
         self.expect(b"[custom]" + ARROW)
         self.assertNotIn(ARROW, self.snapshot(b"1,1,final,1,0,"))
 
+    def test_promptpercent_off_preserves_later_replacement(self):
+        self.start(delay=100, after_plugin="""
+unsetopt prompt_percent
+_replace() { PROMPT="[custom]❯ " }
+add-zsh-hook precmd _replace
+""")
+        time.sleep(0.6)
+        self.assertNotIn(ARROW, self.snapshot(b"1,1,final,1,0,"))
+        self.send(b"\r")
+        self.expect(b"[custom]" + ARROW)
+        self.assertNotIn(ARROW, self.snapshot(b"1,1,final,1,0,"))
+
+    def test_promptpercent_off_allows_delayed_value_without_replacement(self):
+        self.start(delay=100, after_plugin="unsetopt prompt_percent\n")
+        self.expect(b"dummy:1 " + ARROW)
+        self.snapshot(b"1,1,final,1,0,")
+
     def test_precmd_added_after_startup(self):
         self.start(after_plugin="""
 _later() {

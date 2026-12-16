@@ -4,12 +4,15 @@
 autoload -Uz add-zsh-hook add-zle-hook-widget
 typeset -g _yamato_state=empty _yamato_value='' _yamato_expires=0
 typeset -g _yamato_arrow _yamato_segment
+typeset -g _yamato_base_prompt
 typeset -g _yamato_pwd _yamato_path _yamato_venv
 typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
+typeset -gi _yamato_suppress_value=0
 typeset -gi _yamato_fd=-1 _yamato_id=0
 typeset -g _yamato_active='' _yamato_buffer=''
 
 _yamato_render() {
+  (( _yamato_suppress_value )) && return 0
   local next="${1:+dummy:$1 }$_yamato_arrow"
   [[ $next != "$_yamato_segment" && $PROMPT == *"$_yamato_segment"* ]] || return 0
   PROMPT=${PROMPT/"$_yamato_segment"/"$next"}
@@ -39,13 +42,20 @@ _yamato_precmd() {
   fi
   _yamato_segment=$_yamato_arrow
   PROMPT=$_yamato_segment
+  _yamato_base_prompt=$PROMPT
 }
 
 _yamato_finish_precmd() {
   emulate -L zsh
+  [[ ${precmd_functions[-1]} == _yamato_finish_precmd ]] || return 0
+  if [[ ! -o promptpercent && $PROMPT != $_yamato_base_prompt ]]; then
+    _yamato_suppress_value=1
+    return 0
+  fi
+  _yamato_suppress_value=0
   # ZLE paints before line-init. Only show a cached value once the last
   # hook has had a chance to change the environment.
-  if [[ ${precmd_functions[-1]} == _yamato_finish_precmd ]] && _yamato_same_context; then
+  if _yamato_same_context; then
     _yamato_render "$_yamato_value"
   fi
 }
@@ -55,6 +65,11 @@ _yamato_line_init() {
   # Sample once per primary prompt, after all precmd hooks have run.
   [[ $CONTEXT == start ]] && (( _yamato_new_prompt )) || return 0
   _yamato_new_prompt=0
+  if [[ ! -o promptpercent && $PROMPT != $_yamato_base_prompt ]]; then
+    _yamato_suppress_value=1
+  else
+    _yamato_suppress_value=0
+  fi
   # zsh snapshots the hook list. Move only our final check for next time.
   if [[ ${precmd_functions[-1]} != _yamato_finish_precmd ]]; then
     add-zsh-hook -d precmd _yamato_finish_precmd
