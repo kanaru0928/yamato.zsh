@@ -11,12 +11,15 @@ use std::{
 };
 use tempfile::TempDir;
 
+mod sections;
+
 const ARROW: &str = "❯ ";
 const RC: &str = r#"
 bindkey -e
+unset VIRTUAL_ENV GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 source ./yamato.plugin.zsh
 _snapshot() {
-  zle -M "[$_yamato_id,$_yamato_context,$_yamato_state,$_yamato_value,$CURSOR,$BUFFER]"
+  zle -M "[$_yamato_id,$_yamato_context,$_yamato_state[directory],${_yamato_value[directory]#head=},$CURSOR,$BUFFER]"
 }
 zle -N _snapshot
 bindkey '^]' _snapshot
@@ -30,17 +33,31 @@ struct Prompt {
     finished: bool,
     _home: TempDir,
     started: Instant,
+    initial: String,
 }
 
 impl Prompt {
     fn start(delay: u64, ttl: u64, child: Option<&str>, extra: &str) -> Self {
+        Self::launch(delay, ttl, Some(child.unwrap_or("dummy")), extra)
+    }
+
+    fn real(extra: &str) -> Self {
+        Self::launch(0, 0, None, extra)
+    }
+
+    fn launch(delay: u64, ttl: u64, child: Option<&str>, extra: &str) -> Self {
         let home = tempfile::tempdir().unwrap();
-        fs::write(home.path().join(".zshrc"), format!("{RC}{extra}")).unwrap();
+        let layout = if child.is_some() {
+            "YAMATO_LEFT=()\nYAMATO_RIGHT=()\nYAMATO_INPUT=(git arrow)\nYAMATO_GIT_PREFIX=dummy:\n"
+        } else {
+            ""
+        };
+        fs::write(home.path().join(".zshrc"), format!("{layout}{RC}{extra}")).unwrap();
         let binary = if let Some(script) = child {
             let path = home.path().join("child");
             fs::write(
                 &path,
-                format!("#!/bin/zsh -f\nzmodload zsh/zselect\n{script}\n"),
+                format!("#!/bin/zsh -f\n{}\n{script}\n", include_str!("fixture.zsh")),
             )
             .unwrap();
             fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
@@ -57,7 +74,13 @@ impl Prompt {
         command.env("YAMATO_DUMMY_DELAY_MS", delay.to_string());
         command.env("YAMATO_DUMMY_TTL_MS", ttl.to_string());
         let started = Instant::now();
-        let pair = native_pty_system().openpty(PtySize::default()).unwrap();
+        let pair = native_pty_system()
+            .openpty(PtySize {
+                cols: 80,
+                rows: 24,
+                ..PtySize::default()
+            })
+            .unwrap();
         let child = pair.slave.spawn_command(command).unwrap();
         drop(pair.slave);
         // The master stays open while this borrowed descriptor is duplicated.
@@ -72,8 +95,10 @@ impl Prompt {
             finished: false,
             _home: home,
             started,
+            initial: String::new(),
         };
-        assert!(!prompt.expect(ARROW).contains("dummy:"));
+        prompt.initial = prompt.expect(ARROW);
+        assert!(!prompt.initial.contains("dummy:"));
         prompt
     }
     fn send(&mut self, input: &str) {
@@ -436,17 +461,17 @@ fn same_value_and_late_replies_do_not_redraw() {
         5000,
         Some(
             r#"
-read first
-print '1 9999999999999 7'
-read second
-print -n '2 99999'
+request
+reply 7
+request
+print -n '2 directory 99999'
 zselect -t 10
-print '99999999 7'
-print '2 9999999999999 8'
-read third
-print '3 9999999999999 8'
-print '3 9999999999999 9'
-read fourth
+print '99999999\thead=7'
+reply 8
+request
+reply 8
+reply 9
+request
 "#,
         ),
         "",
@@ -468,7 +493,7 @@ fn disconnect_keeps_provisional_value_and_input() {
     let mut p = Prompt::start(
         300,
         5000,
-        Some("read first\nprint '1 9999999999999 9'\nread second\nprint -n '2 99'"),
+        Some("request\nreply 9\nrequest\nprint -n '2 directory 99'"),
         "",
     );
     p.expect(&format!("dummy:9 {ARROW}"));
@@ -480,4 +505,43 @@ fn disconnect_keeps_provisional_value_and_input() {
     p.send("\r");
     p.expect("ok\r\n");
     p.expect(&format!("dummy:9 {ARROW}"));
+}
+
+#[test]
+#[ignore = "release benchmark in a Git checkout with rustc on PATH"]
+fn benchmark_prompt() {
+    let mut samples = [const { Vec::new() }; 4];
+    for _ in 0..30 {
+        let mut p = Prompt::real("");
+        samples[0].push(p.started.elapsed());
+        let sent = Instant::now();
+        p.send("@");
+        p.expect("@");
+        samples[1].push(sent.elapsed());
+        loop {
+            let header = p.expect(ARROW);
+            if header.contains("git:") && header.contains("rust v") {
+                break;
+            }
+        }
+        samples[2].push(p.started.elapsed());
+        p.send("\x15");
+        let start = Instant::now();
+        p.send(&"\r".repeat(100));
+        for _ in 0..100 {
+            p.expect(ARROW);
+        }
+        samples[3].push(start.elapsed());
+    }
+    for (name, mut data) in ["first arrow", "key echo", "git + rust", "100 empty enters"]
+        .into_iter()
+        .zip(samples)
+    {
+        data.sort_unstable();
+        println!(
+            "{name}: p50={:.3} ms p95={:.3} ms",
+            data[14].as_secs_f64() * 1000.,
+            data[28].as_secs_f64() * 1000.
+        );
+    }
 }
