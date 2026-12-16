@@ -1,0 +1,370 @@
+#![cfg(unix)]
+
+use expectrl::{Expect, session::OsSession};
+use std::{
+    fs,
+    io::Write,
+    os::unix::fs::PermissionsExt,
+    process::Command,
+    thread::sleep,
+    time::{Duration, Instant},
+};
+use tempfile::TempDir;
+
+const ARROW: &str = "❯ ";
+const RC: &str = r#"
+bindkey -e
+source ./yamato.plugin.zsh
+_snapshot() {
+  zle -M "[$_yamato_id,$_yamato_context,$_yamato_state,$_yamato_value,$CURSOR,$BUFFER]"
+}
+zle -N _snapshot
+bindkey '^]' _snapshot
+"#;
+
+struct Prompt {
+    session: OsSession,
+    _home: TempDir,
+    started: Instant,
+}
+
+impl Prompt {
+    fn start(delay: u64, ttl: u64, child: Option<&str>, extra: &str) -> Self {
+        let home = tempfile::tempdir().unwrap();
+        fs::write(home.path().join(".zshrc"), format!("{RC}{extra}")).unwrap();
+        let binary = if let Some(script) = child {
+            let path = home.path().join("child");
+            fs::write(
+                &path,
+                format!("#!/bin/zsh -f\nzmodload zsh/zselect\n{script}\n"),
+            )
+            .unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+            path
+        } else {
+            env!("CARGO_BIN_EXE_yamato").into()
+        };
+        let mut command = Command::new("zsh");
+        command
+            .args(["-di"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .env("TERM", "xterm-256color")
+            .env("ZDOTDIR", home.path())
+            .env("YAMATO_BIN", binary)
+            .env("YAMATO_DUMMY_DELAY_MS", delay.to_string())
+            .env("YAMATO_DUMMY_TTL_MS", ttl.to_string());
+        let started = Instant::now();
+        let mut session = OsSession::spawn(command).unwrap();
+        session.set_expect_timeout(Some(Duration::from_secs(3)));
+        let mut prompt = Self {
+            session,
+            _home: home,
+            started,
+        };
+        assert!(!prompt.expect(ARROW).contains("dummy:"));
+        prompt
+    }
+    fn send(&mut self, input: &str) {
+        self.session.write_all(input.as_bytes()).unwrap();
+    }
+    fn expect(&mut self, marker: &str) -> String {
+        let captures = self
+            .session
+            .expect(marker)
+            .unwrap_or_else(|e| panic!("waiting for {marker:?}: {e}"));
+        String::from_utf8_lossy(captures.before()).into_owned()
+    }
+    fn snapshot(&mut self, expected: &str) -> String {
+        self.send("\x1d");
+        self.expect(&format!("[{expected}]"))
+    }
+    fn delay(ms: u64) {
+        sleep(Duration::from_millis(ms));
+    }
+}
+
+#[test]
+fn cold_start_and_edit() {
+    let mut p = Prompt::start(700, 5000, None, "");
+    let arrow = p.started.elapsed();
+    p.send("e");
+    assert!(!p.expect("e").contains("dummy:"));
+    let key = p.started.elapsed();
+    p.send("cho ac\x02");
+    p.expect(&format!("dummy:1 {ARROW}"));
+    let result = p.started.elapsed();
+    assert!(
+        arrow <= key && key < Duration::from_millis(700) && result >= Duration::from_millis(700)
+    );
+    p.snapshot("1,1,final,1,6,echo ac");
+    p.send("b\r");
+    p.expect("abc\r\n");
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.snapshot("2,1,stale,1,0,");
+    p.expect(&format!("dummy:2 {ARROW}"));
+    p.snapshot("2,1,final,2,0,");
+}
+
+#[test]
+fn expiration_is_lazy() {
+    let mut p = Prompt::start(300, 400, None, "");
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.send("\r");
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.snapshot("1,1,final,1,0,");
+    Prompt::delay(1000);
+    assert!(!p.snapshot("1,1,final,1,0,").contains("dummy:2"));
+    p.send("\r");
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.snapshot("2,1,stale,1,0,");
+    p.expect(&format!("dummy:2 {ARROW}"));
+    p.snapshot("2,1,final,2,0,");
+}
+
+#[test]
+fn empty_enter_burst() {
+    let mut p = Prompt::start(600, 5000, None, "");
+    for expected in ["1,1,empty,,0,", "1,1,final,1,0,"] {
+        p.send(&"\r".repeat(100));
+        for _ in 0..100 {
+            p.expect(ARROW);
+        }
+        p.snapshot(expected);
+        if expected.contains("empty") {
+            p.expect(&format!("dummy:1 {ARROW}"));
+        }
+    }
+}
+
+#[test]
+fn only_latest_context_is_fetched() {
+    let mut p = Prompt::start(400, 5000, None, "");
+    for cmd in ["cd /", "PATH=/bin:/usr/bin", "VIRTUAL_ENV=test"] {
+        p.send(&format!("{cmd}\r"));
+        assert!(!p.expect(ARROW).contains("dummy:"));
+    }
+    p.snapshot("1,4,empty,,0,");
+    assert!(!p.expect(&format!("dummy:2 {ARROW}")).contains("dummy:1"));
+    p.snapshot("2,4,final,2,0,");
+    p.send("unset VIRTUAL_ENV\r");
+    assert!(!p.expect(ARROW).contains("dummy:"));
+    p.snapshot("3,5,empty,,0,");
+}
+
+#[test]
+fn noop_precmd_does_not_flash() {
+    let mut p = Prompt::start(
+        300,
+        5000,
+        None,
+        "\n_noop() { : }\nadd-zsh-hook precmd _noop\n",
+    );
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.send("\r");
+    assert!(!p.expect(&format!("dummy:1 {ARROW}")).contains(ARROW));
+    assert!(!p.snapshot("1,1,final,1,0,").contains(ARROW));
+}
+
+#[test]
+fn precmd_decoration_survives_refresh() {
+    let mut p = Prompt::start(
+        300,
+        5000,
+        None,
+        "\n_mark() { PROMPT=\"[M]${PROMPT}[R]\" }\nadd-zsh-hook precmd _mark\n",
+    );
+    let decorated = format!("[M]dummy:1 {ARROW}[R]");
+    p.expect(&decorated);
+    p.send("\r");
+    assert!(!p.expect(&decorated).contains(ARROW));
+    assert!(!p.snapshot("1,1,final,1,0,").contains(ARROW));
+    p.send(":\r");
+    assert!(!p.expect(&decorated).contains(ARROW));
+    p.expect(&format!("[M]dummy:2 {ARROW}[R]"));
+    p.snapshot("2,1,final,2,0,");
+}
+
+fn replacement(extra: &str) {
+    let mut p = Prompt::start(
+        100,
+        5000,
+        None,
+        &format!(
+            "\n{extra}\n_replace() {{ PROMPT=\"[custom]❯ \" }}\nadd-zsh-hook precmd _replace\n"
+        ),
+    );
+    Prompt::delay(600);
+    assert!(!p.snapshot("1,1,final,1,0,").contains(ARROW));
+    p.send("\r");
+    p.expect(&format!("[custom]{ARROW}"));
+    assert!(!p.snapshot("1,1,final,1,0,").contains(ARROW));
+}
+#[test]
+fn precmd_replacement_owns_arrow() {
+    replacement("");
+}
+#[test]
+fn promptpercent_off_preserves_replacement() {
+    replacement("unsetopt prompt_percent");
+}
+
+#[test]
+fn promptpercent_off_allows_delayed_value() {
+    let mut p = Prompt::start(100, 5000, None, "unsetopt prompt_percent\n");
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.snapshot("1,1,final,1,0,");
+}
+#[test]
+fn promptpercent_off_refreshes_after_command() {
+    let mut p = Prompt::start(100, 5000, None, "unsetopt prompt_percent\n");
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.send(":\r");
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.expect(&format!("dummy:2 {ARROW}"));
+    p.snapshot("2,1,final,2,0,");
+}
+
+#[test]
+fn precmd_added_after_startup() {
+    let mut p = Prompt::start(
+        300,
+        5000,
+        None,
+        "\n_later() { VIRTUAL_ENV=/yamato-test; PROMPT=\"[M]$PROMPT\" }\n",
+    );
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.send("add-zsh-hook precmd _later\r");
+    assert!(!p.expect(&format!("[M]{ARROW}")).contains("dummy:"));
+    let decorated = format!("[M]dummy:2 {ARROW}");
+    p.expect(&decorated);
+    p.send("\r");
+    assert!(!p.expect(&decorated).contains(ARROW));
+    assert!(!p.snapshot("2,2,final,2,0,").contains(ARROW));
+}
+
+#[test]
+fn later_precmd_changes_path_after_cd() {
+    let mut p = Prompt::start(
+        300,
+        5000,
+        None,
+        "\n_update_path() { if [[ $PWD == / ]]; then PATH=/yamato-test:$PATH; fi }\nadd-zsh-hook precmd _update_path\n",
+    );
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.send("cd /\r");
+    assert!(!p.expect(ARROW).contains("dummy:"));
+    p.send("x");
+    assert!(!p.expect("x").contains("dummy:"));
+    assert!(!p.expect(&format!("dummy:2 {ARROW}")).contains("dummy:"));
+    p.snapshot("2,2,final,2,1,x");
+}
+
+#[test]
+fn later_precmd_replaces_fresh_context() {
+    let mut p = Prompt::start(
+        300,
+        5000,
+        None,
+        "\n_update_venv() { if (( ++prompts == 2 )); then VIRTUAL_ENV=/yamato-test; fi }\nadd-zsh-hook precmd _update_venv\n",
+    );
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.send("\r");
+    assert!(!p.expect(ARROW).contains("dummy:"));
+    p.expect(&format!("dummy:2 {ARROW}"));
+    p.snapshot("2,2,final,2,0,");
+    p.send("\r");
+    p.expect(&format!("dummy:2 {ARROW}"));
+    p.snapshot("2,2,final,2,0,");
+}
+
+#[test]
+fn later_precmd_coalesces_changes_while_busy() {
+    let mut p = Prompt::start(
+        500,
+        5000,
+        None,
+        "\n_update_venv() { VIRTUAL_ENV=/yamato-test/$PWD }\nadd-zsh-hook precmd _update_venv\n",
+    );
+    p.send(&format!("cd /\rcd /tmp\r{}", "\r".repeat(10)));
+    for _ in 0..12 {
+        assert!(!p.expect(ARROW).contains("dummy:"));
+    }
+    p.snapshot("1,3,empty,,0,");
+    assert!(!p.expect(&format!("dummy:2 {ARROW}")).contains("dummy:1"));
+    p.snapshot("2,3,final,2,0,");
+}
+
+#[test]
+fn commands_during_refresh_need_one_more_fetch() {
+    let mut p = Prompt::start(400, 5000, None, "");
+    p.expect(&format!("dummy:1 {ARROW}"));
+    for _ in 0..10 {
+        p.send(":\r");
+        p.expect(&format!("dummy:1 {ARROW}"));
+    }
+    p.snapshot("2,1,stale,1,0,");
+    assert!(!p.expect(&format!("dummy:3 {ARROW}")).contains("dummy:2"));
+    p.snapshot("3,1,final,3,0,");
+}
+
+#[test]
+fn stalled_child_does_not_block_input() {
+    let mut p = Prompt::start(300, 5000, Some("zselect -t 3000"), "");
+    p.session.set_expect_timeout(Some(Duration::from_secs(1)));
+    p.send(&format!("{}echo alive\r", "\r".repeat(100)));
+    p.expect("alive\r\n");
+    p.snapshot("1,1,empty,,0,");
+}
+
+#[test]
+fn same_value_and_late_replies_do_not_redraw() {
+    let mut p = Prompt::start(
+        300,
+        5000,
+        Some(
+            r#"
+read first
+print '1 9999999999999 7'
+read second
+print -n '2 99999'
+zselect -t 10
+print '99999999 7'
+print '2 9999999999999 8'
+read third
+print '3 9999999999999 8'
+print '3 9999999999999 9'
+read fourth
+"#,
+        ),
+        "",
+    );
+    p.expect(&format!("dummy:7 {ARROW}"));
+    p.send(":\r");
+    p.expect(&format!("dummy:7 {ARROW}"));
+    Prompt::delay(300);
+    assert!(!p.snapshot("2,1,final,7,0,").contains(ARROW));
+    p.send(":\r");
+    p.expect(&format!("dummy:7 {ARROW}"));
+    p.expect(&format!("dummy:8 {ARROW}"));
+    Prompt::delay(100);
+    assert!(!p.snapshot("3,1,final,8,0,").contains(ARROW));
+}
+
+#[test]
+fn disconnect_keeps_provisional_value_and_input() {
+    let mut p = Prompt::start(
+        300,
+        5000,
+        Some("read first\nprint '1 9999999999999 9'\nread second\nprint -n '2 99'"),
+        "",
+    );
+    p.expect(&format!("dummy:9 {ARROW}"));
+    p.send(":\r");
+    p.expect(&format!("dummy:9 {ARROW}"));
+    Prompt::delay(100);
+    p.send("echo ok");
+    p.snapshot("2,1,stale,9,7,echo ok");
+    p.send("\r");
+    p.expect("ok\r\n");
+    p.expect(&format!("dummy:9 {ARROW}"));
+}
