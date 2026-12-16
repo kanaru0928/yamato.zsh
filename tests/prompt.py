@@ -135,6 +135,58 @@ class Prompt(unittest.TestCase):
         self.assertNotIn(b"dummy:", self.expect(ARROW))
         self.snapshot(b"3,5,empty,,0,")
 
+    def test_noop_precmd_does_not_flash_an_empty_prompt(self):
+        self.start(after_plugin="""
+_noop() { : }
+add-zsh-hook precmd _noop
+""")
+        self.expect(b"dummy:1 " + ARROW)
+        self.send(b"\r")
+        self.assertNotIn(ARROW, self.expect(b"dummy:1 " + ARROW))
+        self.assertNotIn(ARROW, self.snapshot(b"1,1,final,1,0,"))
+
+    def test_precmd_decoration_survives_refresh(self):
+        self.start(after_plugin="""
+_mark() { PROMPT="[M]${PROMPT}[R]" }
+add-zsh-hook precmd _mark
+""")
+        decorated = b"[M]dummy:1 " + ARROW + b"[R]"
+        self.expect(decorated)
+        self.send(b"\r")
+        self.assertNotIn(ARROW, self.expect(decorated))
+        self.assertNotIn(ARROW, self.snapshot(b"1,1,final,1,0,"))
+        self.send(b":\r")
+        self.assertNotIn(ARROW, self.expect(decorated))
+        self.expect(b"[M]dummy:2 " + ARROW + b"[R]")
+        self.snapshot(b"2,1,final,2,0,")
+
+    def test_precmd_replacement_owns_its_arrow(self):
+        self.start(delay=100, after_plugin="""
+_replace() { PROMPT="[custom]❯ " }
+add-zsh-hook precmd _replace
+""")
+        time.sleep(0.6)
+        self.assertNotIn(ARROW, self.snapshot(b"1,1,final,1,0,"))
+        self.send(b"\r")
+        self.expect(b"[custom]" + ARROW)
+        self.assertNotIn(ARROW, self.snapshot(b"1,1,final,1,0,"))
+
+    def test_precmd_added_after_startup(self):
+        self.start(after_plugin="""
+_later() {
+  VIRTUAL_ENV=/yamato-test
+  PROMPT="[M]$PROMPT"
+}
+""")
+        self.expect(b"dummy:1 " + ARROW)
+        self.send(b"add-zsh-hook precmd _later\r")
+        self.assertNotIn(b"dummy:", self.expect(b"[M]" + ARROW))
+        decorated = b"[M]dummy:2 " + ARROW
+        self.expect(decorated)
+        self.send(b"\r")
+        self.assertNotIn(ARROW, self.expect(decorated))
+        self.assertNotIn(ARROW, self.snapshot(b"2,2,final,2,0,"))
+
     def test_later_precmd_changes_path_after_cd(self):
         self.start(after_plugin="""
 _update_path() {

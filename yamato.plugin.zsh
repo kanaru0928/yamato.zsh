@@ -3,13 +3,20 @@
 
 autoload -Uz add-zsh-hook add-zle-hook-widget
 typeset -g _yamato_state=empty _yamato_value='' _yamato_expires=0
+typeset -g _yamato_arrow _yamato_segment
 typeset -g _yamato_pwd _yamato_path _yamato_venv
 typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
 typeset -gi _yamato_fd=-1 _yamato_id=0
 typeset -g _yamato_active='' _yamato_buffer=''
 
 _yamato_render() {
-  PROMPT="${1:+dummy:$1 }❯ "
+  local next="${1:+dummy:$1 }$_yamato_arrow"
+  [[ $next != "$_yamato_segment" && $PROMPT == *"$_yamato_segment"* ]] || return 0
+  PROMPT=${PROMPT/"$_yamato_segment"/"$next"}
+  _yamato_segment=$next
+  if [[ $2 == redraw ]]; then
+    zle reset-prompt
+  fi
 }
 
 _yamato_preexec() {
@@ -25,12 +32,21 @@ _yamato_same_context() {
 _yamato_precmd() {
   emulate -L zsh
   _yamato_new_prompt=1
-  # ZLE paints once before line-init. Don't expose the previous value
-  # while another precmd hook can still change the context.
-  if [[ ${precmd_functions[-1]} == _yamato_precmd ]] && _yamato_same_context; then
+  # An empty prompt escape distinguishes our arrow from another theme's.
+  _yamato_arrow='❯ '
+  if [[ -o promptpercent ]]; then
+    _yamato_arrow="%{%}$_yamato_arrow"
+  fi
+  _yamato_segment=$_yamato_arrow
+  PROMPT=$_yamato_segment
+}
+
+_yamato_finish_precmd() {
+  emulate -L zsh
+  # ZLE paints before line-init. Only show a cached value once the last
+  # hook has had a chance to change the environment.
+  if [[ ${precmd_functions[-1]} == _yamato_finish_precmd ]] && _yamato_same_context; then
     _yamato_render "$_yamato_value"
-  else
-    _yamato_render
   fi
 }
 
@@ -39,6 +55,11 @@ _yamato_line_init() {
   # Sample once per primary prompt, after all precmd hooks have run.
   [[ $CONTEXT == start ]] && (( _yamato_new_prompt )) || return 0
   _yamato_new_prompt=0
+  # zsh snapshots the hook list. Move only our final check for next time.
+  if [[ ${precmd_functions[-1]} != _yamato_finish_precmd ]]; then
+    add-zsh-hook -d precmd _yamato_finish_precmd
+    add-zsh-hook precmd _yamato_finish_precmd
+  fi
   if ! _yamato_same_context; then
     _yamato_pwd=$PWD
     _yamato_path=$PATH
@@ -54,9 +75,7 @@ _yamato_line_init() {
   else
     _yamato_state=stale
   fi
-  local previous=$PROMPT
-  _yamato_render "$_yamato_value"
-  [[ $PROMPT == "$previous" ]] || zle reset-prompt
+  _yamato_render "$_yamato_value" redraw
   _yamato_send
 }
 
@@ -94,8 +113,7 @@ _yamato_accept() {
   _yamato_expires=$2
   [[ $_yamato_value != "$3" ]] || return 0
   _yamato_value=$3
-  _yamato_render "$_yamato_value"
-  zle reset-prompt
+  _yamato_render "$_yamato_value" redraw
 }
 
 _yamato_receive() {
@@ -141,5 +159,6 @@ _yamato_start() {
 zle -N _yamato_receive
 add-zsh-hook preexec _yamato_preexec
 add-zsh-hook precmd _yamato_precmd
+add-zsh-hook precmd _yamato_finish_precmd
 add-zle-hook-widget line-init _yamato_line_init
 add-zle-hook-widget line-init _yamato_start
