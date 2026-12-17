@@ -137,9 +137,13 @@ cargo test --release --test prompt benchmark_prompt -- --ignored --nocapture
 
 ## リリース
 
-1. GitHub の Releases から、タグを指定して Release を公開します。
-2. Release workflow が各プラットフォームのバックエンドをビルドし、Release に添付します。
-3. workflow の Summary に出る行で [`assets.zsh`](assets.zsh) を更新し、コミットします。
+GitHub の Actions 画面から Release workflow を `main` で実行します。
 
-プラグインは `assets.zsh` に書かれた版だけをダウンロードします。
-そのため、手順 3 のコミットを取り込んだ利用者から新しいバックエンドに切り替わります。
+1. 前回のタグ以降のコミットから、[git-cliff](https://git-cliff.org/) が次の版を決めます。
+   `feat` はマイナー、破壊的変更はメジャー、それ以外はパッチを上げます。
+2. 各プラットフォームのバックエンドをビルドします。
+3. バックエンドの SHA-256 で [`assets.zsh`](assets.zsh) を更新し、`main` にコミットします。
+4. そのコミットにタグを付けて Release を作り、バックエンドを添付します。
+
+タグのコミットには、そのタグで配布するバックエンドの SHA-256 が入ります。
+実行中に `main` が進んだ場合は、ステップ 3 の push が失敗し、リリースしません。
