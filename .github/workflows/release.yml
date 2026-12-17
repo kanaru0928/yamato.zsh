@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-latest
+            target: aarch64-apple-darwin
+            asset: yamato-darwin-arm64
+          - runner: macos-latest
+            target: x86_64-apple-darwin
+            asset: yamato-darwin-x86_64
+          - runner: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            asset: yamato-linux-x86_64
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            asset: yamato-linux-aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - run: cargo build --release --locked --bin yamato --target ${{ matrix.target }}
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          cp target/${{ matrix.target }}/release/yamato ${{ matrix.asset }}
+          gh release upload "$TAG" ${{ matrix.asset }} --clobber
+
+  assets:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Summarize assets.zsh entries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download "$TAG" --pattern 'yamato-*' --dir assets
+          {
+            echo '```zsh'
+            for file in assets/yamato-*; do
+              name=${file#assets/yamato-}
+              echo "  \"${name%%-*} ${name#*-} $TAG $(sha256sum "$file" | cut -d' ' -f1)\""
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
