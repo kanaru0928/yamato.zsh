@@ -263,7 +263,8 @@ PATH="$ZDOTDIR/bin:$PATH"
     let expected = format!("{left}{}{right}", " ".repeat(pad));
     loop {
         let header = visible(&p.expect(&format!("\r\n{ARROW}")));
-        if header.contains("N 20.1.2") {
+        // Git and the tools arrive separately.
+        if header.contains("N 20.1.2") && header.contains("main") {
             assert!(header.ends_with(&expected), "{header:?}");
             break;
         }
