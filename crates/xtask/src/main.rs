@@ -1,4 +1,4 @@
-//! Usage: cargo run -p xtask -- build-plugin [--check]
+//! Usage: cargo xtask build-plugin [--check]
 //!
 //! Writes yamato.plugin.zsh. With --check, fails instead of writing when it
 //! is out of date.
@@ -28,7 +28,7 @@ fn main() -> ExitCode {
     let path = root.join("yamato.plugin.zsh");
     if check {
         if fs::read_to_string(&path).ok().as_deref() != Some(&output) {
-            eprintln!("yamato.plugin.zsh is out of date. Run make.");
+            eprintln!("yamato.plugin.zsh is out of date. Run cargo xtask build-plugin.");
             return ExitCode::FAILURE;
         }
     } else if let Err(error) = fs::write(&path, output) {

@@ -188,11 +188,11 @@ Git やバージョン確認コマンドは、現在のディレクトリで、`
 `plugin/*.zsh` を変更したら、次のコマンドで作り直してコミットします。
 
 ```sh
-make
+cargo xtask build-plugin
 ```
 
-生成には `crates/xtask` を使います。
-`make check` と `cargo test` は、`yamato.plugin.zsh` が最新でなければ失敗します。
+`cargo xtask` は、生成用の crate `crates/xtask` を実行する別名です（`.cargo/config.toml`）。
+`cargo xtask build-plugin --check` と `cargo test` は、`yamato.plugin.zsh` が最新でなければ失敗します。
 
 読み込み時に実行する処理は、入口の `plugin/yamato.zsh` にだけ置きます。
 ほかのファイルはモジュールで、`plugin/yamato.zsh` の `# @modules` の位置に差し込みます。

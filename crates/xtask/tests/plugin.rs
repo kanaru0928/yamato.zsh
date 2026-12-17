@@ -8,6 +8,6 @@ fn generated_plugin_is_up_to_date() {
     let actual = fs::read_to_string(root.join("yamato.plugin.zsh")).unwrap();
     assert!(
         actual == expected,
-        "yamato.plugin.zsh is out of date. Run make."
+        "yamato.plugin.zsh is out of date. Run cargo xtask build-plugin."
     );
 }

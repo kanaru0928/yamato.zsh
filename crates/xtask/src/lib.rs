@@ -12,7 +12,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub const HEADER: &str = "# Generated from plugin/*.zsh by `make`. Do not edit.";
+pub const HEADER: &str =
+    "# Generated from plugin/*.zsh by `cargo xtask build-plugin`. Do not edit.";
 const ENTRY: &str = "yamato.zsh";
 const MODULES: &str = "# @modules";
 const INLINE: &str = "# @inline";

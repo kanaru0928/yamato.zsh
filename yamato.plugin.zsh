@@ -1,4 +1,4 @@
-# Generated from plugin/*.zsh by `make`. Do not edit.
+# Generated from plugin/*.zsh by `cargo xtask build-plugin`. Do not edit.
 [[ -o interactive ]] || return 0
 ((${+_yamato_state})) && return 0
 
