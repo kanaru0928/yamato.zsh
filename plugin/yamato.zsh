@@ -26,17 +26,14 @@ typeset -gA YAMATO_GIT_SYMBOLS=(
   deleted '✘' renamed '»' modified '!' staged '+' untracked '?'
   ${YAMATO_GIT_SYMBOLS+"${(@kv)YAMATO_GIT_SYMBOLS}"}
 )
-typeset -gA _yamato_state _yamato_value _yamato_expires
-typeset -g _yamato_display _yamato_segment _yamato_base_prompt
-typeset -g _yamato_env _yamato_items _yamato_current_env _yamato_current_items
-typeset -ga _yamato_env_names=(
-  PATH HOME VIRTUAL_ENV RUSTUP_TOOLCHAIN PYENV_VERSION JAVA_HOME GOTOOLCHAIN
-  GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
-)
-typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
-typeset -gi _yamato_columns=0 _yamato_prompt_checked=0 _yamato_suppress_value=0
-typeset -gi _yamato_status=0
-typeset -g _yamato_layout_key='' _yamato_layout_next=''
-typeset -gi _yamato_fd=-1 _yamato_id=0 _yamato_ready=0 _yamato_sent=0
-typeset -g _yamato_active='' _yamato_buffer='' _yamato_outbound=''
-typeset -g _yamato_dir=${${(%):-%x}:A:h} _yamato_bin=''
+
+# @modules
+
+zle -N _yamato_receive
+zle -N _yamato_installed
+add-zsh-hook preexec _yamato_preexec
+add-zsh-hook precmd _yamato_precmd
+add-zsh-hook precmd _yamato_finish_precmd
+add-zle-hook-widget line-init _yamato_line_init
+add-zle-hook-widget line-init _yamato_start
+add-zle-hook-widget line-pre-redraw _yamato_resize

@@ -184,7 +184,7 @@ Git やバージョン確認コマンドは、現在のディレクトリで、`
 
 ## プラグインの生成
 
-`yamato.plugin.zsh` は `plugin/*.zsh` を下の表の順につないで生成するので、直接は編集しません。
+`yamato.plugin.zsh` は `plugin/*.zsh` から生成するので、直接は編集しません。
 `plugin/*.zsh` を変更したら、次のコマンドで作り直してコミットします。
 
 ```sh
@@ -192,15 +192,22 @@ make
 ```
 
 `make check` は、`yamato.plugin.zsh` が最新でなければ失敗します。
-ファイルを足すときは、`scripts/build-plugin.zsh` の `files` にも加えます。
+
+読み込み時に実行する処理は、入口の `plugin/yamato.zsh` にだけ置きます。
+ほかのファイルはモジュールで、`plugin/yamato.zsh` の `# @modules` の位置に差し込みます。
+モジュールには関数の定義と、そのモジュールが持つ状態の `typeset -g` だけを書きます。
+並べる順番に意味はなく、ファイルを足すと自動で取り込みます。
 
 | ファイル | 内容 |
 | --- | --- |
-| `plugin/config.zsh` | 読み込みの確認、設定の既定値、内部の状態 |
-| `plugin/layout.zsh` | 書式の展開と、プロンプトの組み立て |
-| `plugin/prompt.zsh` | precmd などのフックからの描画と、環境の比較 |
-| `plugin/backend.zsh` | バックエンドとの通信、取得と起動 |
-| `plugin/register.zsh` | ウィジェットとフックの登録 |
+| `plugin/yamato.zsh` | 入口: 読み込みの確認、設定の既定値、フックの登録 |
+| `plugin/format.zsh` | 書式の展開 |
+| `plugin/items.zsh` | 表示項目の値づくり |
+| `plugin/join.zsh` | 項目の連結と Powerline |
+| `plugin/layout.zsh` | 左右の配置と幅、プロンプトの使い回し |
+| `plugin/hooks.zsh` | precmd などのフックと再描画 |
+| `plugin/backend.zsh` | バックエンドとの通信 |
+| `plugin/install.zsh` | バックエンドの取得と起動 |
 
 `# @inline` を付けた関数は、生成時に呼び出し箇所へ中身を展開し、関数呼び出しの時間を省きます。
 この関数は引数を取らず、呼び出し元の変数を読み書きします。

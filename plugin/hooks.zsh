@@ -1,3 +1,12 @@
+typeset -g _yamato_segment _yamato_base_prompt
+typeset -g _yamato_env _yamato_items _yamato_current_env _yamato_current_items
+typeset -ga _yamato_env_names=(
+  PATH HOME VIRTUAL_ENV RUSTUP_TOOLCHAIN PYENV_VERSION JAVA_HOME GOTOOLCHAIN
+  GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+)
+typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
+typeset -gi _yamato_prompt_checked=0 _yamato_suppress_value=0 _yamato_status=0
+
 _yamato_render() {
   ((_yamato_suppress_value)) && return 0
   [[ $PROMPT == *"$_yamato_segment"* ]] || return 0

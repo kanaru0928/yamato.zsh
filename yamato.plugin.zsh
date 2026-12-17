@@ -27,20 +27,111 @@ typeset -gA YAMATO_GIT_SYMBOLS=(
   deleted '✘' renamed '»' modified '!' staged '+' untracked '?'
   ${YAMATO_GIT_SYMBOLS+"${(@kv)YAMATO_GIT_SYMBOLS}"}
 )
+
 typeset -gA _yamato_state _yamato_value _yamato_expires
-typeset -g _yamato_display _yamato_segment _yamato_base_prompt
-typeset -g _yamato_env _yamato_items _yamato_current_env _yamato_current_items
-typeset -ga _yamato_env_names=(
-  PATH HOME VIRTUAL_ENV RUSTUP_TOOLCHAIN PYENV_VERSION JAVA_HOME GOTOOLCHAIN
-  GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
-)
-typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
-typeset -gi _yamato_columns=0 _yamato_prompt_checked=0 _yamato_suppress_value=0
-typeset -gi _yamato_status=0
-typeset -g _yamato_layout_key='' _yamato_layout_next=''
 typeset -gi _yamato_fd=-1 _yamato_id=0 _yamato_ready=0 _yamato_sent=0
 typeset -g _yamato_active='' _yamato_buffer='' _yamato_outbound=''
-typeset -g _yamato_dir=${${(%):-%x}:A:h} _yamato_bin=''
+
+_yamato_disconnect() {
+  zle -F $_yamato_fd
+  zpty -d _yamato
+  _yamato_fd=-1
+  _yamato_active=''
+  _yamato_buffer=''
+  _yamato_outbound=''
+}
+
+_yamato_write() {
+  [[ -n $_yamato_outbound ]] || return 0
+  # syswrite counts bytes. Keep each chunk below the macOS PTY buffer and
+  # wait for the reader to acknowledge the entire chunk before continuing.
+  setopt localoptions
+  unsetopt multibyte
+  local -i written=0
+  if ! syswrite -c written -o $_yamato_fd -- "${_yamato_outbound:0:768}"; then
+    if ((written == 0)) && [[ $errnos[ERRNO] != (EAGAIN|EWOULDBLOCK) ]]; then
+      _yamato_disconnect
+      return
+    fi
+  fi
+  ((_yamato_sent += written))
+  _yamato_outbound=${_yamato_outbound:$written}
+}
+
+_yamato_send() {
+  ((_yamato_fd >= 0)) && [[ -z $_yamato_active ]] || return 0
+  [[ $_yamato_state[directory] != final || $_yamato_state[tools] != final ]] || return 0
+  _yamato_active="$_yamato_context $_yamato_command"
+  ((++_yamato_id))
+  _yamato_sent=0
+  _yamato_outbound="$_yamato_id $_yamato_active $_yamato_items"$'\0'"$_yamato_env"$'\0'
+  ((_yamato_ready)) || return 0
+  _yamato_write
+}
+
+_yamato_accept() {
+  local line=$1
+  if [[ $line == ready || $line == "+$_yamato_sent" ]]; then
+    _yamato_ready=1
+    _yamato_write
+    return
+  fi
+  [[ -n $_yamato_active && ${line%% *} == $_yamato_id ]] || return 0
+  local active=$_yamato_active
+  [[ $line != "$_yamato_id done" ]] || _yamato_active=''
+  [[ $CONTEXT == start ]] && _yamato_same_context || return 0
+  if [[ $active != "$_yamato_context $_yamato_command" ]]; then
+    _yamato_send
+    return
+  fi
+  [[ -n $_yamato_active ]] || return 0
+  if [[ $line != <->' '(directory|tools)' '<->$'\t'* ]]; then
+    _yamato_disconnect
+    return
+  fi
+  local header=${line%%$'\t'*} value=${line#*$'\t'}
+  local source=${${header#* }%% *} expiry=${header##* }
+  [[ $_yamato_state[$source] != final && $expiry != 0 ]] || return 0
+  _yamato_state[$source]=final
+  _yamato_expires[$source]=$expiry
+  [[ ${_yamato_value[$source]} != "$value" ]] || return 0
+  _yamato_value[$source]=$value
+  _yamato_render redraw
+}
+
+_yamato_receive() {
+  emulate -L zsh
+  local chunk line
+  if sysread -i "$1" -s 4096 chunk; then
+    _yamato_buffer+=$chunk
+  elif (($? == 2)) && [[ $errnos[ERRNO] == (EAGAIN|EWOULDBLOCK) ]]; then
+    return 0
+  else
+    _yamato_disconnect
+    return
+  fi
+  while [[ $_yamato_buffer == *$'\n'* ]]; do
+    line=${_yamato_buffer%%$'\n'*}
+    _yamato_buffer=${_yamato_buffer#*$'\n'}
+    _yamato_accept "${line%$'\r'}"
+  done
+  if ((${#_yamato_buffer} > 32768)); then
+    _yamato_disconnect
+  fi
+}
+
+_yamato_connect() {
+  local REPLY
+  _yamato_bin=$1
+  zpty -b _yamato 'exec "$_yamato_bin" 2>/dev/null' 2>/dev/null || return 0
+  _yamato_fd=$REPLY
+  if ! zle -F -w $_yamato_fd _yamato_receive; then
+    zpty -d _yamato
+    _yamato_fd=-1
+    return 0
+  fi
+  _yamato_send
+}
 
 # Text attributes and %{...%} take no cells in the terminal.
 typeset -g _yamato_zero='%([BSUbfksu]|([FK]|){*}|\{*%\})'
@@ -64,6 +155,189 @@ _yamato_add() {
   REPLY=${format//$'\3'/\$}
   sections[$key]=$REPLY
   [[ ! -o promptpercent ]] || bgs[$key]=$bg
+}
+
+typeset -g _yamato_segment _yamato_base_prompt
+typeset -g _yamato_env _yamato_items _yamato_current_env _yamato_current_items
+typeset -ga _yamato_env_names=(
+  PATH HOME VIRTUAL_ENV RUSTUP_TOOLCHAIN PYENV_VERSION JAVA_HOME GOTOOLCHAIN
+  GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+)
+typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
+typeset -gi _yamato_prompt_checked=0 _yamato_suppress_value=0 _yamato_status=0
+
+_yamato_render() {
+  ((_yamato_suppress_value)) && return 0
+  [[ $PROMPT == *"$_yamato_segment"* ]] || return 0
+  local _yamato_next previous=$_yamato_display
+  _yamato_layout "${2:-cached}"
+  [[ $previous != "$_yamato_display" || $_yamato_next != "$_yamato_segment" ]] || return 0
+  PROMPT=${PROMPT/"$_yamato_segment"/"$_yamato_next"}
+  _yamato_segment=$_yamato_next
+  if [[ $1 == redraw ]]; then
+    zle reset-prompt
+  fi
+}
+
+_yamato_resize() {
+  [[ $CONTEXT == start ]] && ((COLUMNS != _yamato_columns)) || return 0
+  emulate -L zsh
+  _yamato_same_context && _yamato_render redraw
+  return 0
+}
+
+_yamato_preexec() {
+  ((++_yamato_command))
+  _yamato_expires=()
+}
+
+# Each field is nonempty. A bare name unsets an inherited variable, while
+# NAME= sets an empty value. A second NUL terminates the complete request.
+_yamato_same_context() {
+  local key
+  _yamato_current_items="${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}"
+  _yamato_current_env=$PWD$'\0'
+  for key in "${_yamato_env_names[@]}"; do
+    _yamato_current_env+=$key
+    ((! ${+parameters[$key]})) || _yamato_current_env+="=${(P)key}"
+    _yamato_current_env+=$'\0'
+  done
+  [[ $_yamato_env == "$_yamato_current_env" && $_yamato_items == "$_yamato_current_items" ]]
+}
+
+_yamato_precmd() {
+  # zsh passes each precmd hook the status of the last command.
+  _yamato_status=$?
+  emulate -L zsh
+  _yamato_new_prompt=1
+  _yamato_prompt_checked=0
+  _yamato_suppress_value=0
+  local _yamato_next mode=local
+  # With no intervening hook, build the complete prompt just once.
+  if [[ ${precmd_functions[-2]} == _yamato_precmd &&
+    ${precmd_functions[-1]} == _yamato_finish_precmd ]]; then
+    _yamato_prompt_checked=1
+    if _yamato_same_context; then
+      mode=cached
+    fi
+  fi
+  _yamato_layout "$mode"
+  _yamato_segment=$_yamato_next
+  PROMPT=$_yamato_segment
+  _yamato_base_prompt=$PROMPT
+}
+
+_yamato_finish_precmd() {
+  emulate -L zsh
+  ((! _yamato_prompt_checked)) || return 0
+  [[ ${precmd_functions[-1]} == _yamato_finish_precmd ]] || return 0
+  _yamato_prompt_checked=1
+  if [[ ! -o promptpercent && $PROMPT != "$_yamato_base_prompt" ]]; then
+    _yamato_suppress_value=1
+    return 0
+  fi
+  _yamato_suppress_value=0
+  # ZLE paints before line-init. Only show a cached value once the last
+  # hook has had a chance to change the environment.
+  if _yamato_same_context; then
+    _yamato_render
+  else
+    _yamato_render initial local
+  fi
+}
+
+_yamato_line_init() {
+  emulate -L zsh
+  # Sample once per primary prompt, after all precmd hooks have run.
+  [[ $CONTEXT == start ]] && ((_yamato_new_prompt)) || return 0
+  _yamato_new_prompt=0
+  if ((! _yamato_prompt_checked)); then
+    if [[ ! -o promptpercent && $PROMPT != "$_yamato_base_prompt" ]]; then
+      _yamato_suppress_value=1
+    else
+      _yamato_suppress_value=0
+    fi
+  fi
+  # zsh snapshots the hook list. Move only our final check for next time.
+  if [[ ${precmd_functions[-1]} != _yamato_finish_precmd ]]; then
+    add-zsh-hook -d precmd _yamato_finish_precmd
+    add-zsh-hook precmd _yamato_finish_precmd
+  fi
+  if ! _yamato_same_context; then
+    _yamato_env=$_yamato_current_env
+    _yamato_items=$_yamato_current_items
+    ((++_yamato_context))
+    _yamato_value=()
+    _yamato_expires=()
+    _yamato_render redraw
+  elif ((! _yamato_prompt_checked)); then
+    _yamato_render redraw
+  fi
+
+  local source
+  for source in directory tools; do
+    if ((EPOCHREALTIME * 1000 < ${_yamato_expires[$source]:-0})); then
+      _yamato_state[$source]=final
+    elif [[ -n ${_yamato_value[$source]} ]]; then
+      _yamato_state[$source]=stale
+    else
+      _yamato_state[$source]=empty
+    fi
+  done
+  _yamato_send
+}
+
+typeset -g _yamato_dir=${${(%):-%x}:A:h} _yamato_bin=''
+
+# A pinned release binary is downloaded in the background. The prompt keeps
+# its local items until the download finishes, then connects.
+_yamato_installed() {
+  emulate -L zsh
+  local line='' fd=$1
+  read -r -u $fd line
+  zle -F $fd
+  exec {fd}<&-
+  [[ $line == ok && -x $_yamato_bin ]] || return 0
+  _yamato_connect $_yamato_bin
+}
+
+_yamato_locate() {
+  local os=${${OSTYPE%%[^a-z]*}:l} line file
+  local -a _yamato_assets fields
+  local -i fd
+  builtin source $_yamato_dir/assets.zsh 2>/dev/null
+  for line in "${_yamato_assets[@]}"; do
+    fields=(${=line})
+    [[ $fields[1] == "$os" && $fields[2] == "$CPUTYPE" ]] || continue
+    file=${YAMATO_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/yamato}
+    file+=/yamato-$fields[3]-$os-$CPUTYPE
+    if [[ -x $file ]]; then
+      REPLY=$file
+      return 0
+    fi
+    _yamato_bin=$file
+    exec {fd}< <(zsh -f $_yamato_dir/install.zsh \
+      https://github.com/kanaru0928/yamato.zsh/releases/download/$fields[3]/yamato-$os-$CPUTYPE \
+      $fields[4] $file 2>/dev/null)
+    zle -F -w $fd _yamato_installed
+    return 1
+  done
+  # No release for this platform yet.
+  REPLY=yamato
+}
+
+_yamato_start() {
+  emulate -L zsh
+  [[ $CONTEXT == start ]] || return 0
+  local REPLY
+  add-zle-hook-widget -d line-init _yamato_start
+  zle -R
+  zmodload zsh/zpty zsh/system zsh/datetime 2>/dev/null || return 0
+  if [[ -n ${YAMATO_BIN-} ]]; then
+    _yamato_connect $YAMATO_BIN
+  elif _yamato_locate; then
+    _yamato_connect $REPLY
+  fi
 }
 
 _yamato_sections() {
@@ -193,6 +467,9 @@ _yamato_join() {
   [[ -o promptpercent ]] || _yamato_plain "$REPLY"
 }
 
+typeset -g _yamato_display _yamato_layout_key='' _yamato_layout_next=''
+typeset -gi _yamato_columns=0
+
 _yamato_layout() {
   local -A sections bgs
   local -a tools
@@ -247,279 +524,6 @@ _yamato_layout() {
   _yamato_next=$REPLY
   _yamato_layout_key=$key
   _yamato_layout_next=$REPLY
-}
-
-_yamato_render() {
-  ((_yamato_suppress_value)) && return 0
-  [[ $PROMPT == *"$_yamato_segment"* ]] || return 0
-  local _yamato_next previous=$_yamato_display
-  _yamato_layout "${2:-cached}"
-  [[ $previous != "$_yamato_display" || $_yamato_next != "$_yamato_segment" ]] || return 0
-  PROMPT=${PROMPT/"$_yamato_segment"/"$_yamato_next"}
-  _yamato_segment=$_yamato_next
-  if [[ $1 == redraw ]]; then
-    zle reset-prompt
-  fi
-}
-
-_yamato_resize() {
-  [[ $CONTEXT == start ]] && ((COLUMNS != _yamato_columns)) || return 0
-  emulate -L zsh
-  _yamato_same_context && _yamato_render redraw
-  return 0
-}
-
-_yamato_preexec() {
-  ((++_yamato_command))
-  _yamato_expires=()
-}
-
-# Each field is nonempty. A bare name unsets an inherited variable, while
-# NAME= sets an empty value. A second NUL terminates the complete request.
-_yamato_same_context() {
-  local key
-  _yamato_current_items="${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}"
-  _yamato_current_env=$PWD$'\0'
-  for key in "${_yamato_env_names[@]}"; do
-    _yamato_current_env+=$key
-    ((! ${+parameters[$key]})) || _yamato_current_env+="=${(P)key}"
-    _yamato_current_env+=$'\0'
-  done
-  [[ $_yamato_env == "$_yamato_current_env" && $_yamato_items == "$_yamato_current_items" ]]
-}
-
-_yamato_precmd() {
-  # zsh passes each precmd hook the status of the last command.
-  _yamato_status=$?
-  emulate -L zsh
-  _yamato_new_prompt=1
-  _yamato_prompt_checked=0
-  _yamato_suppress_value=0
-  local _yamato_next mode=local
-  # With no intervening hook, build the complete prompt just once.
-  if [[ ${precmd_functions[-2]} == _yamato_precmd &&
-    ${precmd_functions[-1]} == _yamato_finish_precmd ]]; then
-    _yamato_prompt_checked=1
-    if _yamato_same_context; then
-      mode=cached
-    fi
-  fi
-  _yamato_layout "$mode"
-  _yamato_segment=$_yamato_next
-  PROMPT=$_yamato_segment
-  _yamato_base_prompt=$PROMPT
-}
-
-_yamato_finish_precmd() {
-  emulate -L zsh
-  ((! _yamato_prompt_checked)) || return 0
-  [[ ${precmd_functions[-1]} == _yamato_finish_precmd ]] || return 0
-  _yamato_prompt_checked=1
-  if [[ ! -o promptpercent && $PROMPT != "$_yamato_base_prompt" ]]; then
-    _yamato_suppress_value=1
-    return 0
-  fi
-  _yamato_suppress_value=0
-  # ZLE paints before line-init. Only show a cached value once the last
-  # hook has had a chance to change the environment.
-  if _yamato_same_context; then
-    _yamato_render
-  else
-    _yamato_render initial local
-  fi
-}
-
-_yamato_line_init() {
-  emulate -L zsh
-  # Sample once per primary prompt, after all precmd hooks have run.
-  [[ $CONTEXT == start ]] && ((_yamato_new_prompt)) || return 0
-  _yamato_new_prompt=0
-  if ((! _yamato_prompt_checked)); then
-    if [[ ! -o promptpercent && $PROMPT != "$_yamato_base_prompt" ]]; then
-      _yamato_suppress_value=1
-    else
-      _yamato_suppress_value=0
-    fi
-  fi
-  # zsh snapshots the hook list. Move only our final check for next time.
-  if [[ ${precmd_functions[-1]} != _yamato_finish_precmd ]]; then
-    add-zsh-hook -d precmd _yamato_finish_precmd
-    add-zsh-hook precmd _yamato_finish_precmd
-  fi
-  if ! _yamato_same_context; then
-    _yamato_env=$_yamato_current_env
-    _yamato_items=$_yamato_current_items
-    ((++_yamato_context))
-    _yamato_value=()
-    _yamato_expires=()
-    _yamato_render redraw
-  elif ((! _yamato_prompt_checked)); then
-    _yamato_render redraw
-  fi
-
-  local source
-  for source in directory tools; do
-    if ((EPOCHREALTIME * 1000 < ${_yamato_expires[$source]:-0})); then
-      _yamato_state[$source]=final
-    elif [[ -n ${_yamato_value[$source]} ]]; then
-      _yamato_state[$source]=stale
-    else
-      _yamato_state[$source]=empty
-    fi
-  done
-  _yamato_send
-}
-
-_yamato_disconnect() {
-  zle -F $_yamato_fd
-  zpty -d _yamato
-  _yamato_fd=-1
-  _yamato_active=''
-  _yamato_buffer=''
-  _yamato_outbound=''
-}
-
-_yamato_write() {
-  [[ -n $_yamato_outbound ]] || return 0
-  # syswrite counts bytes. Keep each chunk below the macOS PTY buffer and
-  # wait for the reader to acknowledge the entire chunk before continuing.
-  setopt localoptions
-  unsetopt multibyte
-  local -i written=0
-  if ! syswrite -c written -o $_yamato_fd -- "${_yamato_outbound:0:768}"; then
-    if ((written == 0)) && [[ $errnos[ERRNO] != (EAGAIN|EWOULDBLOCK) ]]; then
-      _yamato_disconnect
-      return
-    fi
-  fi
-  ((_yamato_sent += written))
-  _yamato_outbound=${_yamato_outbound:$written}
-}
-
-_yamato_send() {
-  ((_yamato_fd >= 0)) && [[ -z $_yamato_active ]] || return 0
-  [[ $_yamato_state[directory] != final || $_yamato_state[tools] != final ]] || return 0
-  _yamato_active="$_yamato_context $_yamato_command"
-  ((++_yamato_id))
-  _yamato_sent=0
-  _yamato_outbound="$_yamato_id $_yamato_active $_yamato_items"$'\0'"$_yamato_env"$'\0'
-  ((_yamato_ready)) || return 0
-  _yamato_write
-}
-
-_yamato_accept() {
-  local line=$1
-  if [[ $line == ready || $line == "+$_yamato_sent" ]]; then
-    _yamato_ready=1
-    _yamato_write
-    return
-  fi
-  [[ -n $_yamato_active && ${line%% *} == $_yamato_id ]] || return 0
-  local active=$_yamato_active
-  [[ $line != "$_yamato_id done" ]] || _yamato_active=''
-  [[ $CONTEXT == start ]] && _yamato_same_context || return 0
-  if [[ $active != "$_yamato_context $_yamato_command" ]]; then
-    _yamato_send
-    return
-  fi
-  [[ -n $_yamato_active ]] || return 0
-  if [[ $line != <->' '(directory|tools)' '<->$'\t'* ]]; then
-    _yamato_disconnect
-    return
-  fi
-  local header=${line%%$'\t'*} value=${line#*$'\t'}
-  local source=${${header#* }%% *} expiry=${header##* }
-  [[ $_yamato_state[$source] != final && $expiry != 0 ]] || return 0
-  _yamato_state[$source]=final
-  _yamato_expires[$source]=$expiry
-  [[ ${_yamato_value[$source]} != "$value" ]] || return 0
-  _yamato_value[$source]=$value
-  _yamato_render redraw
-}
-
-_yamato_receive() {
-  emulate -L zsh
-  local chunk line
-  if sysread -i "$1" -s 4096 chunk; then
-    _yamato_buffer+=$chunk
-  elif (($? == 2)) && [[ $errnos[ERRNO] == (EAGAIN|EWOULDBLOCK) ]]; then
-    return 0
-  else
-    _yamato_disconnect
-    return
-  fi
-  while [[ $_yamato_buffer == *$'\n'* ]]; do
-    line=${_yamato_buffer%%$'\n'*}
-    _yamato_buffer=${_yamato_buffer#*$'\n'}
-    _yamato_accept "${line%$'\r'}"
-  done
-  if ((${#_yamato_buffer} > 32768)); then
-    _yamato_disconnect
-  fi
-}
-
-_yamato_connect() {
-  local REPLY
-  _yamato_bin=$1
-  zpty -b _yamato 'exec "$_yamato_bin" 2>/dev/null' 2>/dev/null || return 0
-  _yamato_fd=$REPLY
-  if ! zle -F -w $_yamato_fd _yamato_receive; then
-    zpty -d _yamato
-    _yamato_fd=-1
-    return 0
-  fi
-  _yamato_send
-}
-
-# A pinned release binary is downloaded in the background. The prompt keeps
-# its local items until the download finishes, then connects.
-_yamato_installed() {
-  emulate -L zsh
-  local line='' fd=$1
-  read -r -u $fd line
-  zle -F $fd
-  exec {fd}<&-
-  [[ $line == ok && -x $_yamato_bin ]] || return 0
-  _yamato_connect $_yamato_bin
-}
-
-_yamato_locate() {
-  local os=${${OSTYPE%%[^a-z]*}:l} line file
-  local -a _yamato_assets fields
-  local -i fd
-  builtin source $_yamato_dir/assets.zsh 2>/dev/null
-  for line in "${_yamato_assets[@]}"; do
-    fields=(${=line})
-    [[ $fields[1] == "$os" && $fields[2] == "$CPUTYPE" ]] || continue
-    file=${YAMATO_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/yamato}
-    file+=/yamato-$fields[3]-$os-$CPUTYPE
-    if [[ -x $file ]]; then
-      REPLY=$file
-      return 0
-    fi
-    _yamato_bin=$file
-    exec {fd}< <(zsh -f $_yamato_dir/install.zsh \
-      https://github.com/kanaru0928/yamato.zsh/releases/download/$fields[3]/yamato-$os-$CPUTYPE \
-      $fields[4] $file 2>/dev/null)
-    zle -F -w $fd _yamato_installed
-    return 1
-  done
-  # No release for this platform yet.
-  REPLY=yamato
-}
-
-_yamato_start() {
-  emulate -L zsh
-  [[ $CONTEXT == start ]] || return 0
-  local REPLY
-  add-zle-hook-widget -d line-init _yamato_start
-  zle -R
-  zmodload zsh/zpty zsh/system zsh/datetime 2>/dev/null || return 0
-  if [[ -n ${YAMATO_BIN-} ]]; then
-    _yamato_connect $YAMATO_BIN
-  elif _yamato_locate; then
-    _yamato_connect $REPLY
-  fi
 }
 
 zle -N _yamato_receive
