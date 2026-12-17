@@ -1,6 +1,6 @@
 #!/bin/zsh -f
 # Usage: build-plugin.zsh [--check]
-# Writes yamato.plugin.zsh by joining plugin/*.zsh in name order. A function
+# Writes yamato.plugin.zsh by joining the files in plugin/ in the order below. A function
 # marked with "# @inline" on the line above it is removed with its comment,
 # and each line that only calls it is replaced by its body. With --check, fails instead of
 # writing when yamato.plugin.zsh is out of date.
@@ -11,7 +11,14 @@ out=$root/yamato.plugin.zsh
 typeset -A bodies
 typeset -a lines origins keep result
 typeset -i n
-for file in $root/plugin/*.zsh(n); do
+files=(config layout prompt backend register)
+for file in $root/plugin/*.zsh(N); do
+  if ((! ${files[(Ie)${file:t:r}]})); then
+    print -u2 "plugin/${file:t} is not listed in scripts/build-plugin.zsh"
+    exit 1
+  fi
+done
+for file in $root/plugin/$^files.zsh; do
   if (($#lines)); then
     lines+=('')
     origins+=('')

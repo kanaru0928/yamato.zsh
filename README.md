@@ -184,7 +184,7 @@ Git やバージョン確認コマンドは、現在のディレクトリで、`
 
 ## プラグインの生成
 
-`yamato.plugin.zsh` は `plugin/*.zsh` を名前順につないで生成するので、直接は編集しません。
+`yamato.plugin.zsh` は `plugin/*.zsh` を下の表の順につないで生成するので、直接は編集しません。
 `plugin/*.zsh` を変更したら、次のコマンドで作り直してコミットします。
 
 ```sh
@@ -192,14 +192,15 @@ make
 ```
 
 `make check` は、`yamato.plugin.zsh` が最新でなければ失敗します。
+ファイルを足すときは、`scripts/build-plugin.zsh` の `files` にも加えます。
 
 | ファイル | 内容 |
 | --- | --- |
-| `plugin/00-config.zsh` | 読み込みの確認、設定の既定値、内部の状態 |
-| `plugin/10-layout.zsh` | 書式の展開と、プロンプトの組み立て |
-| `plugin/20-prompt.zsh` | precmd などのフックからの描画と、環境の比較 |
-| `plugin/30-backend.zsh` | バックエンドとの通信、取得と起動 |
-| `plugin/90-register.zsh` | ウィジェットとフックの登録 |
+| `plugin/config.zsh` | 読み込みの確認、設定の既定値、内部の状態 |
+| `plugin/layout.zsh` | 書式の展開と、プロンプトの組み立て |
+| `plugin/prompt.zsh` | precmd などのフックからの描画と、環境の比較 |
+| `plugin/backend.zsh` | バックエンドとの通信、取得と起動 |
+| `plugin/register.zsh` | ウィジェットとフックの登録 |
 
 `# @inline` を付けた関数は、生成時に呼び出し箇所へ中身を展開し、関数呼び出しの時間を省きます。
 この関数は引数を取らず、呼び出し元の変数を読み書きします。
