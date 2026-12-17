@@ -528,10 +528,19 @@ request
     Prompt::delay(300);
     assert!(!p.snapshot("2,1,final,7,0,").contains(ARROW));
     p.send(":\r");
-    p.expect(&format!("dummy:7 {ARROW}"));
-    p.expect(&format!("dummy:8 {ARROW}"));
+    // The revalidated value arrives before ZLE paints the stale one.
+    assert!(!p.expect(&format!("dummy:8 {ARROW}")).contains("dummy:7"));
     Prompt::delay(100);
     assert!(!p.snapshot("3,1,final,8,0,").contains(ARROW));
+}
+
+#[test]
+fn quick_revalidation_replaces_stale_value_before_painting() {
+    let mut p = Prompt::start(0, 0, None, "");
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.send(":\r");
+    assert!(!p.expect(&format!("dummy:2 {ARROW}")).contains("dummy:1"));
+    p.snapshot("2,1,final,2,0,");
 }
 
 #[test]

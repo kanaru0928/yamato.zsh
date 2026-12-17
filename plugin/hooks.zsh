@@ -6,6 +6,7 @@ typeset -ga _yamato_env_names=(
 )
 typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
 typeset -gi _yamato_prompt_checked=0 _yamato_suppress_value=0 _yamato_status=0
+typeset -gi _yamato_requested=0
 
 _yamato_render() {
   ((_yamato_suppress_value)) && return 0
@@ -15,7 +16,7 @@ _yamato_render() {
   [[ $previous != "$_yamato_display" || $_yamato_next != "$_yamato_segment" ]] || return 0
   PROMPT=${PROMPT/"$_yamato_segment"/"$_yamato_next"}
   _yamato_segment=$_yamato_next
-  if [[ $1 == redraw ]]; then
+  if [[ $1 == redraw ]] && ((! _yamato_waiting)); then
     zle reset-prompt
   fi
 }
@@ -53,6 +54,7 @@ _yamato_precmd() {
   _yamato_new_prompt=1
   _yamato_prompt_checked=0
   _yamato_suppress_value=0
+  _yamato_requested=0
   local _yamato_next mode=local
   # With no intervening hook, build the complete prompt just once.
   if [[ ${precmd_functions[-2]} == _yamato_precmd &&
@@ -65,6 +67,7 @@ _yamato_precmd() {
   _yamato_layout "$mode"
   _yamato_segment=$_yamato_next
   PROMPT=$_yamato_segment
+  [[ $mode != cached ]] || _yamato_prefetch
   _yamato_base_prompt=$PROMPT
 }
 
@@ -82,6 +85,7 @@ _yamato_finish_precmd() {
   # hook has had a chance to change the environment.
   if _yamato_same_context; then
     _yamato_render
+    _yamato_prefetch
   else
     _yamato_render initial local
   fi
@@ -114,7 +118,10 @@ _yamato_line_init() {
   elif ((! _yamato_prompt_checked)); then
     _yamato_render redraw
   fi
+  ((_yamato_requested)) || _yamato_request
+}
 
+_yamato_request() {
   local source
   for source in directory tools; do
     if ((EPOCHREALTIME * 1000 < ${_yamato_expires[$source]:-0})); then
@@ -126,4 +133,18 @@ _yamato_line_init() {
     fi
   done
   _yamato_send
+}
+
+# ZLE paints the prompt before line-init. Wait briefly before that so a
+# revalidated value can replace a stale one without a visible flicker.
+_yamato_prefetch() {
+  _yamato_requested=1
+  _yamato_request
+  local -F deadline=$((EPOCHREALTIME + 0.01)) left
+  local -i _yamato_waiting=1
+  while [[ -n $_yamato_active && -n ${(M)_yamato_state:#stale} ]]; do
+    left=$((deadline - EPOCHREALTIME))
+    ((left > 0)) || break
+    _yamato_receive $_yamato_fd $left
+  done
 }

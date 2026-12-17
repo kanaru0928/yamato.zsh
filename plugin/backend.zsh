@@ -1,5 +1,5 @@
 typeset -gA _yamato_state _yamato_value _yamato_expires
-typeset -gi _yamato_fd=-1 _yamato_id=0 _yamato_ready=0 _yamato_sent=0
+typeset -gi _yamato_fd=-1 _yamato_id=0 _yamato_ready=0 _yamato_sent=0 _yamato_waiting=0
 typeset -g _yamato_active='' _yamato_buffer='' _yamato_outbound=''
 
 _yamato_disconnect() {
@@ -49,7 +49,8 @@ _yamato_accept() {
   [[ -n $_yamato_active && ${line%% *} == $_yamato_id ]] || return 0
   local active=$_yamato_active
   [[ $line != "$_yamato_id done" ]] || _yamato_active=''
-  [[ $CONTEXT == start ]] && _yamato_same_context || return 0
+  [[ $CONTEXT == start ]] || ((_yamato_waiting)) || return 0
+  _yamato_same_context || return 0
   if [[ $active != "$_yamato_context $_yamato_command" ]]; then
     _yamato_send
     return
@@ -72,9 +73,12 @@ _yamato_accept() {
 _yamato_receive() {
   emulate -L zsh
   local chunk line
-  if sysread -i "$1" -s 4096 chunk; then
+  local -i code=0
+  # A second argument waits at most that many seconds; status 4 is a timeout.
+  sysread -i "$1" -s 4096 ${2:+-t$2} chunk || code=$?
+  if ((code == 0)); then
     _yamato_buffer+=$chunk
-  elif (($? == 2)) && [[ $errnos[ERRNO] == (EAGAIN|EWOULDBLOCK) ]]; then
+  elif ((code == 4)) || [[ $code == 2 && $errnos[ERRNO] == (EAGAIN|EWOULDBLOCK) ]]; then
     return 0
   else
     _yamato_disconnect

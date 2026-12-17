@@ -29,7 +29,7 @@ typeset -gA YAMATO_GIT_SYMBOLS=(
 )
 
 typeset -gA _yamato_state _yamato_value _yamato_expires
-typeset -gi _yamato_fd=-1 _yamato_id=0 _yamato_ready=0 _yamato_sent=0
+typeset -gi _yamato_fd=-1 _yamato_id=0 _yamato_ready=0 _yamato_sent=0 _yamato_waiting=0
 typeset -g _yamato_active='' _yamato_buffer='' _yamato_outbound=''
 
 _yamato_disconnect() {
@@ -79,7 +79,8 @@ _yamato_accept() {
   [[ -n $_yamato_active && ${line%% *} == $_yamato_id ]] || return 0
   local active=$_yamato_active
   [[ $line != "$_yamato_id done" ]] || _yamato_active=''
-  [[ $CONTEXT == start ]] && _yamato_same_context || return 0
+  [[ $CONTEXT == start ]] || ((_yamato_waiting)) || return 0
+  _yamato_same_context || return 0
   if [[ $active != "$_yamato_context $_yamato_command" ]]; then
     _yamato_send
     return
@@ -102,9 +103,12 @@ _yamato_accept() {
 _yamato_receive() {
   emulate -L zsh
   local chunk line
-  if sysread -i "$1" -s 4096 chunk; then
+  local -i code=0
+  # A second argument waits at most that many seconds; status 4 is a timeout.
+  sysread -i "$1" -s 4096 ${2:+-t$2} chunk || code=$?
+  if ((code == 0)); then
     _yamato_buffer+=$chunk
-  elif (($? == 2)) && [[ $errnos[ERRNO] == (EAGAIN|EWOULDBLOCK) ]]; then
+  elif ((code == 4)) || [[ $code == 2 && $errnos[ERRNO] == (EAGAIN|EWOULDBLOCK) ]]; then
     return 0
   else
     _yamato_disconnect
@@ -165,6 +169,7 @@ typeset -ga _yamato_env_names=(
 )
 typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
 typeset -gi _yamato_prompt_checked=0 _yamato_suppress_value=0 _yamato_status=0
+typeset -gi _yamato_requested=0
 
 _yamato_render() {
   ((_yamato_suppress_value)) && return 0
@@ -174,7 +179,7 @@ _yamato_render() {
   [[ $previous != "$_yamato_display" || $_yamato_next != "$_yamato_segment" ]] || return 0
   PROMPT=${PROMPT/"$_yamato_segment"/"$_yamato_next"}
   _yamato_segment=$_yamato_next
-  if [[ $1 == redraw ]]; then
+  if [[ $1 == redraw ]] && ((! _yamato_waiting)); then
     zle reset-prompt
   fi
 }
@@ -212,6 +217,7 @@ _yamato_precmd() {
   _yamato_new_prompt=1
   _yamato_prompt_checked=0
   _yamato_suppress_value=0
+  _yamato_requested=0
   local _yamato_next mode=local
   # With no intervening hook, build the complete prompt just once.
   if [[ ${precmd_functions[-2]} == _yamato_precmd &&
@@ -224,6 +230,7 @@ _yamato_precmd() {
   _yamato_layout "$mode"
   _yamato_segment=$_yamato_next
   PROMPT=$_yamato_segment
+  [[ $mode != cached ]] || _yamato_prefetch
   _yamato_base_prompt=$PROMPT
 }
 
@@ -241,6 +248,7 @@ _yamato_finish_precmd() {
   # hook has had a chance to change the environment.
   if _yamato_same_context; then
     _yamato_render
+    _yamato_prefetch
   else
     _yamato_render initial local
   fi
@@ -273,7 +281,10 @@ _yamato_line_init() {
   elif ((! _yamato_prompt_checked)); then
     _yamato_render redraw
   fi
+  ((_yamato_requested)) || _yamato_request
+}
 
+_yamato_request() {
   local source
   for source in directory tools; do
     if ((EPOCHREALTIME * 1000 < ${_yamato_expires[$source]:-0})); then
@@ -285,6 +296,20 @@ _yamato_line_init() {
     fi
   done
   _yamato_send
+}
+
+# ZLE paints the prompt before line-init. Wait briefly before that so a
+# revalidated value can replace a stale one without a visible flicker.
+_yamato_prefetch() {
+  _yamato_requested=1
+  _yamato_request
+  local -F deadline=$((EPOCHREALTIME + 0.01)) left
+  local -i _yamato_waiting=1
+  while [[ -n $_yamato_active && -n ${(M)_yamato_state:#stale} ]]; do
+    left=$((deadline - EPOCHREALTIME))
+    ((left > 0)) || break
+    _yamato_receive $_yamato_fd $left
+  done
 }
 
 typeset -g _yamato_dir=${${(%):-%x}:A:h} _yamato_bin=''
