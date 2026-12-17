@@ -6,7 +6,7 @@
 //! line above it is removed with its comment, and each line that only calls
 //! it is replaced by its body.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io;
@@ -98,25 +98,95 @@ fn check_module(lines: &[Line]) -> Result<(), Error> {
     Ok(())
 }
 
+/// Builtins an inlined body cannot run: it would declare locals in the
+/// caller, or leave the caller early.
+const NOT_INLINABLE: [&str; 9] = [
+    "local", "typeset", "declare", "integer", "float", "readonly", "private", "return", "shift",
+];
+
+/// Words and positional parameters of one line of zsh, found in a single
+/// pass. Comments and single-quoted strings are skipped.
+#[derive(Default)]
+struct Scan<'a> {
+    words: Vec<&'a str>,
+    positional: bool,
+}
+
+fn is_word_byte(b: u8) -> bool {
+    b == b'_' || b.is_ascii_alphanumeric()
+}
+
+fn scan(text: &str) -> Scan<'_> {
+    let bytes = text.as_bytes();
+    let mut scan = Scan::default();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 1,
+            b'\'' => {
+                // $'...' honors backslash escapes, plain '...' does not.
+                let escapes = i > 0 && bytes[i - 1] == b'$';
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'\'' {
+                    i += if escapes && bytes[i] == b'\\' { 2 } else { 1 };
+                }
+            }
+            b'#' if i == 0 || matches!(bytes[i - 1], b' ' | b'\t' | b';') => break,
+            b'$' => {
+                let rest = &bytes[i + 1..];
+                let (braced, rest) = match rest.split_first() {
+                    Some((b'{', rest)) => (true, rest),
+                    _ => (false, rest),
+                };
+                scan.positional |= match rest {
+                    [b'0'..=b'9' | b'@' | b'*', ..] => true,
+                    // $# and ${#} count arguments, ${#name} and $#name are lengths.
+                    [b'#', b'}', ..] => braced,
+                    [b'#', next, ..] => !braced && !is_word_byte(*next) && *next != b'{',
+                    [b'#'] => !braced,
+                    _ => false,
+                };
+            }
+            b if is_word_byte(b) => {
+                let start = i;
+                while i + 1 < bytes.len() && is_word_byte(bytes[i + 1]) {
+                    i += 1;
+                }
+                scan.words.push(&text[start..=i]);
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    scan
+}
+
 /// Inlined bodies run in the caller, so they take input only from its
 /// variables and must not declare locals or leave early.
 fn check_inline_body(line: &Line, name: &str) -> Result<(), Error> {
-    let text = &line.text;
-    let positional = text.match_indices('$').any(|(i, _)| {
-        let rest = &text[i + 1..];
-        let rest = rest.strip_prefix('{').unwrap_or(rest);
-        rest.starts_with(|c: char| c.is_ascii_digit() || "@*#".contains(c))
-    });
-    let word = ["return", "local", "typeset", "shift"]
-        .iter()
-        .any(|word| text.contains(word));
-    if positional || word {
+    let scan = scan(&line.text);
+    if scan.positional || scan.words.iter().any(|word| NOT_INLINABLE.contains(word)) {
         return Err(error(
             &line.origin,
-            format!("{name} cannot be inlined: {}", text.trim()),
+            format!("{name} cannot be inlined: {}", line.text.trim()),
         ));
     }
     Ok(())
+}
+
+/// Fails if a line that is not expanded mentions an inlined function.
+fn check_unexpanded(line: &Line, names: &HashSet<&str>) -> Result<(), Error> {
+    match scan(&line.text)
+        .words
+        .into_iter()
+        .find(|word| names.contains(word))
+    {
+        Some(word) => Err(error(
+            &line.origin,
+            format!("{word} is used other than as a whole-line call"),
+        )),
+        None => Ok(()),
+    }
 }
 
 fn join(plugin: &Path) -> Result<Vec<Line>, Error> {
@@ -180,7 +250,7 @@ pub fn build(plugin: &Path) -> Result<String, Error> {
         let mut body = Vec::new();
         for line in &lines[i + 2..end] {
             check_inline_body(line, name)?;
-            body.push(line.text.strip_prefix("  ").unwrap_or(&line.text));
+            body.push(line);
         }
         bodies.insert(name, body);
         if lines.get(end + 1).is_some_and(|line| line.text.is_empty()) {
@@ -190,15 +260,25 @@ pub fn build(plugin: &Path) -> Result<String, Error> {
         i = end + 1;
     }
 
+    let names: HashSet<&str> = bodies.keys().copied().collect();
+    // Bodies are not expanded again, so they cannot call inlined functions.
+    for line in bodies.values().flatten() {
+        check_unexpanded(line, &names)?;
+    }
     let mut result = vec![HEADER.to_owned()];
     for (line, _) in lines.iter().zip(&keep).filter(|(_, keep)| **keep) {
         let call = line.text.trim_start_matches(' ');
-        match bodies.get(call) {
+        let body = bodies.get(call);
+        if body.is_none() {
+            check_unexpanded(line, &names)?;
+        }
+        match body {
             Some(body) => {
                 let indent = &line.text[..line.text.len() - call.len()];
-                result.extend(body.iter().map(|text| match text.is_empty() {
-                    true => String::new(),
-                    false => format!("{indent}{text}"),
+                result.extend(body.iter().map(|line| match line.text.strip_prefix("  ") {
+                    _ if line.text.is_empty() => String::new(),
+                    Some(text) => format!("{indent}{text}"),
+                    None => format!("{indent}{}", line.text),
                 }));
             }
             None => result.push(line.text.clone()),
@@ -206,12 +286,6 @@ pub fn build(plugin: &Path) -> Result<String, Error> {
     }
     let mut output = result.join("\n");
     output.push('\n');
-    if let Some(name) = bodies.keys().find(|name| output.contains(*name)) {
-        return Err(error(
-            "",
-            format!("{name} is used other than as a whole-line call"),
-        ));
-    }
     Ok(output)
 }
 
@@ -288,7 +362,53 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             error.to_string(),
-            "_a is used other than as a whole-line call"
+            "plugin/a.zsh:7: _a is used other than as a whole-line call"
         );
+    }
+
+    #[test]
+    fn inline_bodies_cannot_call_inline_functions() {
+        let error = build_files(&[
+            ("yamato.zsh", "# @modules\n"),
+            (
+                "a.zsh",
+                "# @inline\n_a() {\n  :\n}\n\n# @inline\n_b() {\n  _a\n}\n",
+            ),
+        ])
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "plugin/a.zsh:8: _a is used other than as a whole-line call"
+        );
+    }
+
+    #[test]
+    fn checks_match_whole_words_outside_comments_and_quotes() {
+        let output = build_files(&[
+            ("yamato.zsh", "# @modules\n"),
+            (
+                "a.zsh",
+                concat!(
+                    "# @inline\n_a() {\n",
+                    "  locale=${#values} n=$#values  # return\n",
+                    "  print 'local $1' $'shift\\'$@'\n",
+                    "}\n\n",
+                    "# Calls _a.\n_b() {\n  _a\n}\n",
+                ),
+            ),
+        ])
+        .unwrap();
+        assert!(output.contains("  locale=${#values} n=$#values  # return\n"));
+        assert!(output.contains("  print 'local $1' $'shift\\'$@'\n"));
+    }
+
+    #[test]
+    fn scan_finds_positional_parameters() {
+        for text in ["$1", "${2}", "$@", "${@}", "$*", "$#", "${#}", "x$# y"] {
+            assert!(scan(text).positional, "{text}");
+        }
+        for text in ["${#x}", "$#x", "${x[@]}", "'$1'", "x # $1", "${x#y}"] {
+            assert!(!scan(text).positional, "{text}");
+        }
     }
 }
