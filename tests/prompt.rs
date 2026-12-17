@@ -16,6 +16,14 @@ mod sections;
 const ARROW: &str = "❯ ";
 const RC: &str = r#"
 bindkey -e
+YAMATO_DIR_FORMAT='$path$lock'
+YAMATO_DIR_LOCK_FORMAT=$' \ue0a2'
+: ${YAMATO_GIT_FORMAT='git:$branch$status'}
+YAMATO_GIT_STATUS_FORMAT=' [$flags]'
+YAMATO_TOOL_FORMAT='$name v$version'
+YAMATO_VENV_FORMAT='$name'
+YAMATO_ARROW_FORMAT='❯'
+YAMATO_ARROW_ERROR_FORMAT='❯'
 unset VIRTUAL_ENV GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 source ./yamato.plugin.zsh
 _snapshot() {
@@ -48,7 +56,7 @@ impl Prompt {
     fn launch(delay: u64, ttl: u64, child: Option<&str>, extra: &str) -> Self {
         let home = tempfile::tempdir().unwrap();
         let layout = if child.is_some() {
-            "YAMATO_LEFT=()\nYAMATO_RIGHT=()\nYAMATO_INPUT=(git arrow)\nYAMATO_GIT_PREFIX=dummy:\n"
+            "YAMATO_LEFT=()\nYAMATO_RIGHT=()\nYAMATO_INPUT=(git arrow)\nYAMATO_GIT_FORMAT='dummy:$branch'\n"
         } else {
             ""
         };
@@ -362,6 +370,30 @@ fn promptpercent_off_refreshes_after_command() {
     p.expect(&format!("dummy:1 {ARROW}"));
     p.expect(&format!("dummy:2 {ARROW}"));
     p.snapshot("2,1,final,2,0,");
+}
+
+#[test]
+fn promptpercent_off_drops_text_attributes() {
+    let mut p = Prompt::start(
+        100,
+        5000,
+        None,
+        "unsetopt prompt_percent\nYAMATO_GIT_FORMAT='%F{red}dummy:$branch%f%%'\n",
+    );
+    let line = p.expect(&format!("dummy:1% {ARROW}"));
+    assert!(!line.contains("%F") && !line.contains("\x1b[31m"));
+}
+
+#[test]
+fn arrow_shows_last_command_status() {
+    let mut p = Prompt::start(100, 5000, None, "YAMATO_ARROW_ERROR_FORMAT='ERR>'\n");
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.send("false\r");
+    p.expect("dummy:1 ERR> ");
+    p.send("\r");
+    p.expect("dummy:1 ERR> ");
+    p.send(":\r");
+    p.expect(&format!("dummy:1 {ARROW}"));
 }
 
 #[test]
