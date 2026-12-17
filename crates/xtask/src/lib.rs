@@ -11,6 +11,9 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 pub const HEADER: &str =
     "# Generated from plugin/*.zsh by `cargo xtask build-plugin`. Do not edit.";
@@ -105,59 +108,39 @@ const NOT_INLINABLE: [&str; 9] = [
     "local", "typeset", "declare", "integer", "float", "readonly", "private", "return", "shift",
 ];
 
-/// Words and positional parameters of one line of zsh, found in a single
-/// pass. Comments and single-quoted strings are skipped.
+/// Tokens of one line of zsh, leftmost first. Quotes, comments and escapes
+/// are matched only to be skipped.
+static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?x)
+        '[^']*'                    # single quotes
+        | \$'(?:\\.|[^'\\])*'      # $'...', which honors escapes
+        | (?:^|[\s;])\#.*           # comment
+        | \\.                      # escaped character
+        # $1, ${1}, $@, $*, and $# or ${#}, but not the lengths $#name or ${#name}
+        | (?P<positional>\$(?:\{?[0-9@*]|\{\#\}|\#(?:[^A-Za-z0-9_{]|$)))
+        | (?P<word>[A-Za-z0-9_]+)
+        ",
+    )
+    .unwrap()
+});
+
+/// Words and positional parameters of one line of zsh, outside comments and
+/// single quotes.
 #[derive(Default)]
 struct Scan<'a> {
     words: Vec<&'a str>,
     positional: bool,
 }
 
-fn is_word_byte(b: u8) -> bool {
-    b == b'_' || b.is_ascii_alphanumeric()
-}
-
 fn scan(text: &str) -> Scan<'_> {
-    let bytes = text.as_bytes();
     let mut scan = Scan::default();
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' => i += 1,
-            b'\'' => {
-                // $'...' honors backslash escapes, plain '...' does not.
-                let escapes = i > 0 && bytes[i - 1] == b'$';
-                i += 1;
-                while i < bytes.len() && bytes[i] != b'\'' {
-                    i += if escapes && bytes[i] == b'\\' { 2 } else { 1 };
-                }
-            }
-            b'#' if i == 0 || matches!(bytes[i - 1], b' ' | b'\t' | b';') => break,
-            b'$' => {
-                let rest = &bytes[i + 1..];
-                let (braced, rest) = match rest.split_first() {
-                    Some((b'{', rest)) => (true, rest),
-                    _ => (false, rest),
-                };
-                scan.positional |= match rest {
-                    [b'0'..=b'9' | b'@' | b'*', ..] => true,
-                    // $# and ${#} count arguments, ${#name} and $#name are lengths.
-                    [b'#', b'}', ..] => braced,
-                    [b'#', next, ..] => !braced && !is_word_byte(*next) && *next != b'{',
-                    [b'#'] => !braced,
-                    _ => false,
-                };
-            }
-            b if is_word_byte(b) => {
-                let start = i;
-                while i + 1 < bytes.len() && is_word_byte(bytes[i + 1]) {
-                    i += 1;
-                }
-                scan.words.push(&text[start..=i]);
-            }
-            _ => {}
+    for token in TOKEN.captures_iter(text) {
+        if token.name("positional").is_some() {
+            scan.positional = true;
+        } else if let Some(word) = token.name("word") {
+            scan.words.push(word.as_str());
         }
-        i += 1;
     }
     scan
 }
