@@ -49,5 +49,3 @@ jobs:
         run: git ls-files -z '*.zsh' | xargs -0 -n 1 zsh -n
       - name: Check format
         run: git ls-files -z '*.zsh' | xargs -0 shfmt -ln zsh -i 2 -ci -d
-      - name: Check generated plugin
-        run: zsh -f scripts/build-plugin.zsh --check

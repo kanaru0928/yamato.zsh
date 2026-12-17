@@ -1,4 +1,4 @@
-# Generated from plugin/*.zsh by scripts/build-plugin.zsh. Do not edit.
+# Generated from plugin/*.zsh by `make`. Do not edit.
 [[ -o interactive ]] || return 0
 ((${+_yamato_state})) && return 0
 

@@ -1,6 +1,6 @@
-yamato.plugin.zsh: $(wildcard plugin/*.zsh) scripts/build-plugin.zsh
-	zsh -f scripts/build-plugin.zsh
+yamato.plugin.zsh: $(wildcard plugin/*.zsh) $(wildcard crates/xtask/src/*.rs)
+	cargo run -q -p xtask -- build-plugin
 
 .PHONY: check
 check:
-	zsh -f scripts/build-plugin.zsh --check
+	cargo run -q -p xtask -- build-plugin --check
