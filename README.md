@@ -8,6 +8,43 @@ yamato/src git:main [!?]                              rust v1.100.0
 ❯
 ```
 
+## インストール
+
+プラグインマネージャでこのリポジトリを読み込むと、`yamato.plugin.zsh` が読み込まれます。
+初回は GitHub Release からバックエンドを裏でダウンロードし、終わるまではディレクトリと矢印だけを表示します。
+ダウンロードが終わると、そのセッションのままバックエンドに接続します。
+
+### sheldon
+
+```toml
+[plugins.yamato]
+github = "kanaru0928/yamato"
+```
+
+### oh-my-zsh
+
+```zsh
+git clone https://github.com/kanaru0928/yamato "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/yamato"
+```
+
+`.zshrc` で `ZSH_THEME=""` にし、`plugins` に `yamato` を加えます。
+
+### 手動
+
+```zsh
+git clone https://github.com/kanaru0928/yamato ~/.yamato
+echo 'source ~/.yamato/yamato.plugin.zsh' >> ~/.zshrc
+```
+
+### バックエンドの取得
+
+[`assets.zsh`](assets.zsh) に、プラットフォームごとの版と SHA-256 を固定しています。
+バックエンドは `${YAMATO_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/yamato}` に置き、SHA-256 が一致した場合だけ使います。
+ダウンロードには `curl` か `wget`、検証には `sha256sum` か `shasum` を使います。
+対応するのは macOS（arm64、x86_64）と Linux（x86_64、aarch64）です。
+`assets.zsh` に該当する行がない場合は、`PATH` 上の `yamato` を起動します。
+`YAMATO_BIN` を設定すると、ダウンロードせずにそのバックエンドを起動します。
+
 ## 試し方
 
 リポジトリのルートで次のコマンドを実行します。
@@ -20,7 +57,6 @@ YAMATO_BIN=$PWD/target/release/yamato
 source ./yamato.plugin.zsh
 ```
 
-`YAMATO_BIN` を省略すると `PATH` 上の `yamato` を起動します。
 プラグインとバックエンドは同じ版を使ってください。
 以前のダミー取得用の通信形式と `YAMATO_DUMMY_*` は使用しません。
 
@@ -98,3 +134,12 @@ cargo test --release --test prompt benchmark_prompt -- --ignored --nocapture
 ```
 
 80 桁の PTY で zsh を 30 回起動し、各回の初回表示、最初のキーのエコー、Git と Rust がそろうまでの時間、空 Enter 100 回の合計時間を測ります。
+
+## リリース
+
+1. GitHub の Releases から、タグを指定して Release を公開します。
+2. Release workflow が各プラットフォームのバックエンドをビルドし、Release に添付します。
+3. workflow の Summary に出る行で [`assets.zsh`](assets.zsh) を更新し、コミットします。
+
+プラグインは `assets.zsh` に書かれた版だけをダウンロードします。
+そのため、手順 3 のコミットを取り込んだ利用者から新しいバックエンドに切り替わります。
