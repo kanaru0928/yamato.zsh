@@ -214,3 +214,58 @@ PATH="$ZDOTDIR/bin:$PATH"
     p.send("print -r -- tries-$(wc -l < attempts | tr -d ' ')\r");
     p.expect("tries-1\r\n");
 }
+
+fn visible(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            if chars.next() == Some('[') {
+                for c in chars.by_ref() {
+                    if c.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+#[test]
+fn powerline_segments_keep_header_width() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_DIR_DEPTH=1
+YAMATO_DIR_FORMAT=' %F{white}$path%f '
+YAMATO_DIR_BG=blue
+YAMATO_GIT_FORMAT=' $branch$status '
+YAMATO_GIT_BG=green
+YAMATO_NODE_FORMAT=' N $version '
+YAMATO_TOOL_BG=yellow
+mkdir "$ZDOTDIR/東京"
+cd "$ZDOTDIR/東京"
+git init -q -b main
+touch package.json
+mkdir "$ZDOTDIR/bin"
+print -r -- '#!/bin/sh
+echo v20.1.2' > "$ZDOTDIR/bin/node"
+chmod +x "$ZDOTDIR/bin/node"
+PATH="$ZDOTDIR/bin:$PATH"
+"#,
+    );
+    let left = " 東京 \u{e0b0} main [?] \u{e0b0}";
+    let right = "\u{e0b2} N 20.1.2 ";
+    // 東京 takes four cells.
+    let pad = 79 - (left.chars().count() + 2) - right.chars().count();
+    let expected = format!("{left}{}{right}", " ".repeat(pad));
+    loop {
+        let header = visible(&p.expect(&format!("\r\n{ARROW}")));
+        if header.contains("N 20.1.2") {
+            assert!(header.ends_with(&expected), "{header:?}");
+            break;
+        }
+    }
+}

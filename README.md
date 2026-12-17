@@ -72,7 +72,6 @@ YAMATO_RIGHT=(tools)
 YAMATO_INPUT=(arrow)
 YAMATO_DIR_DEPTH=3
 YAMATO_DIR_REPO=1
-YAMATO_GIT_PREFIX='git:'
 ```
 
 - `dir` はホームを `~` で表し、末尾から指定した階層数を表示します。
@@ -98,6 +97,66 @@ YAMATO_GIT_PREFIX='git:'
 右側は端末の表示幅に合わせ、右端に 1 桁の余裕を残します。
 左右が重なる場合は右側を省き、それでも収まらない場合は左側の先頭を切り詰めます。
 端末幅の変更は ZLE の再描画時に反映します。
+
+## 見た目
+
+表示項目ごとの書式を zsh のプロンプト書式で指定できます。
+`%F{色}` や `%B` などの書式に加え、`$名前` の位置に表示値が入ります。
+表示値は書式として解釈されず、そのまま表示されます。
+既定値は次のとおりで、プラグインを読み込んだ後に変更しても次の描画から反映します。
+
+```zsh
+YAMATO_DIR_FORMAT='%B%F{cyan}$path%f%b$lock'
+YAMATO_DIR_LOCK_FORMAT=$' %F{red}\ue0a2%f'
+YAMATO_GIT_FORMAT='%B%F{magenta}git:$branch%f%b$status'
+YAMATO_GIT_STATUS_FORMAT=' %B%F{red}[$flags]%f%b'
+YAMATO_TOOL_FORMAT='%B%F{yellow}$name v$version%f%b'
+YAMATO_VENV_FORMAT='%F{green}$name%f'
+YAMATO_ARROW_FORMAT='%B%F{green}❯%f%b'
+YAMATO_ARROW_ERROR_FORMAT='%B%F{red}❯%f%b'
+YAMATO_SEPARATOR=' '
+```
+
+| 書式 | 使える値 |
+| --- | --- |
+| `YAMATO_DIR_FORMAT` | `$path` はディレクトリ、`$lock` は書き込みできない場合だけ `YAMATO_DIR_LOCK_FORMAT` を展開したもの |
+| `YAMATO_GIT_FORMAT` | `$branch` はブランチ名、`$status` は変更がある場合だけ `YAMATO_GIT_STATUS_FORMAT` を展開したもの |
+| `YAMATO_GIT_STATUS_FORMAT` | `$flags` は Git の状態の記号 |
+| `YAMATO_TOOL_FORMAT` | `$name` はツールの識別名、`$version` はバージョン |
+| `YAMATO_VENV_FORMAT` | `$name` は仮想環境の名前 |
+| `YAMATO_ARROW_FORMAT` | 直前のコマンドが成功したときの矢印 |
+| `YAMATO_ARROW_ERROR_FORMAT` | 直前のコマンドが失敗したときの矢印 |
+
+`YAMATO_RUST_FORMAT` のように識別名を大文字にした変数を設定すると、そのツールだけ書式を変えられます。
+Git の状態の記号は、プラグインを読み込む前に連想配列 `YAMATO_GIT_SYMBOLS` で置き換えられます。
+指定しなかったキーには既定の記号が入ります。
+キーは `ahead`、`behind`、`diverged`、`stash`、`conflict`、`deleted`、`renamed`、`modified`、`staged`、`untracked` です。
+`YAMATO_SEPARATOR` は項目の間に入る文字列です。
+
+```zsh
+typeset -A YAMATO_GIT_SYMBOLS=(modified '*' untracked '…')
+YAMATO_RUST_FORMAT=$'%F{red}\ue7a8 $version%f'
+```
+
+`prompt_percent` が無効な場合は、書式を取り除いた文字だけを表示します。
+
+### Powerline
+
+`YAMATO_DIR_BG` のように `YAMATO_<項目>_BG` で背景色を指定すると、その項目を Powerline 風のセグメントとして描きます。
+ツールは `YAMATO_TOOL_BG` か、`YAMATO_RUST_BG` のようなツールごとの変数を使います。
+左側と入力行では `YAMATO_LEFT_DIVIDER`（既定値 `$'\ue0b0'`）、右側では `YAMATO_RIGHT_DIVIDER`（既定値 `$'\ue0b2'`）を、隣の背景色との境目に描きます。
+背景色を指定しない項目との間には `YAMATO_SEPARATOR` を入れます。
+区切りの記号を表示するには Nerd Font などの Powerline 記号を含むフォントが必要です。
+
+```zsh
+YAMATO_DIR_FORMAT=' %F{black}$path%f '
+YAMATO_DIR_BG=blue
+YAMATO_GIT_FORMAT=$' %F{black}\ue0a0 $branch%f$status '
+YAMATO_GIT_STATUS_FORMAT=' %F{black}$flags%f'
+YAMATO_GIT_BG=green
+YAMATO_TOOL_FORMAT=' %F{black}$name $version%f '
+YAMATO_TOOL_BG=yellow
+```
 
 ## 取得と再検証
 
