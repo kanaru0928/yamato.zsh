@@ -182,6 +182,19 @@ Git やバージョン確認コマンドは、現在のディレクトリで、`
 [Git の設定](https://git-scm.com/docs/git#_security) や [rustup のツールチェーン指定](https://rust-lang.github.io/rustup/overrides.html) などによって別のプログラムが起動する可能性があります。
 信頼できない作業ツリーを扱う場合は、移動前に `YAMATO_LEFT=(dir)`、`YAMATO_RIGHT=()`、`YAMATO_INPUT=(arrow)` を設定すると、Git とツールチェーンのコマンドを実行せずに使えます。
 
+## プラグインの生成
+
+`yamato.plugin.zsh` は `plugin/yamato.zsh` から生成するので、直接は編集しません。
+`plugin/yamato.zsh` を変更したら、次のコマンドで作り直してコミットします。
+
+```sh
+scripts/build-plugin.zsh
+```
+
+`# @inline` を付けた関数は、生成時に呼び出し箇所へ中身を展開し、関数呼び出しの時間を省きます。
+この関数は引数を取らず、呼び出し元の変数を読み書きします。
+`local`、`return`、位置パラメータは使えません。
+
 ## テストとベンチマーク
 
 `cargo test` は共通コアの単体テストと、対話 zsh の PTY テストを実行します。

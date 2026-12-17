@@ -1,3 +1,4 @@
+# Generated from plugin/yamato.zsh by scripts/build-plugin.zsh. Do not edit.
 [[ -o interactive ]] || return 0
 ((${+_yamato_state})) && return 0
 
@@ -53,24 +54,23 @@ _yamato_plain() {
   REPLY=${text//$'\1'/%}
 }
 
-# Expand a format and store it as the item KEY, unless KEY is empty.
-# Values are escaped, and their $ is hidden until the end, so a value is
-# never parsed as a prompt sequence and never matches a later $name.
+# Expand a format and store it as the item KEY.
 _yamato_add() {
   local key=$1 bg=$2 format=$3 value
-  shift 3
-  for value in "$@"; do
+  local -a values=("${@:4}")
+  for value in "${values[@]}"; do
     format=${format//\$${value%%=*}/${${${(V)value#*=}//\%/%%}//\$/$'\3'}}
   done
   REPLY=${format//$'\3'/\$}
-  [[ -n $key ]] || return 0
   sections[$key]=$REPLY
   [[ ! -o promptpercent ]] || bgs[$key]=$bg
 }
 
 _yamato_sections() {
   local -a fields
-  local field flags='' head='' lock='' dir name var format bg mark=$'\2'
+  local field flags='' head='' lock='' dir name var format_var bg_var mark=$'\2'
+  local format value
+  local -a values
   local -i depth=$YAMATO_DIR_DEPTH ahead=0 behind=0
   ((depth >= 0)) || depth=0
   local spec="%${depth}~"
@@ -97,7 +97,11 @@ _yamato_sections() {
     if [[ -n $head ]]; then
       local git_status=''
       if [[ -n $flags ]]; then
-        _yamato_add '' '' "$YAMATO_GIT_STATUS_FORMAT" flags=$flags
+        format=$YAMATO_GIT_STATUS_FORMAT values=(flags=$flags)
+        for value in "${values[@]}"; do
+          format=${format//\$${value%%=*}/${${${(V)value#*=}//\%/%%}//\$/$'\3'}}
+        done
+        REPLY=${format//$'\3'/\$}
         git_status=$REPLY
       fi
       # The status is a prompt string, so insert it after the values are escaped.
@@ -107,18 +111,22 @@ _yamato_sections() {
     for field in "${(@ps:\t:)_yamato_value[tools]}"; do
       [[ $field == *=* ]] || continue
       name=${field%%=*}
-      format=YAMATO_TOOL_FORMAT bg=YAMATO_TOOL_BG
+      format_var=YAMATO_TOOL_FORMAT bg_var=YAMATO_TOOL_BG
       if [[ $name != *[^[:alnum:]_]* ]]; then
         var=YAMATO_${(U)name}
-        ((! ${+parameters[${var}_FORMAT]})) || format=${var}_FORMAT
-        ((! ${+parameters[${var}_BG]})) || bg=${var}_BG
+        ((! ${+parameters[${var}_FORMAT]})) || format_var=${var}_FORMAT
+        ((! ${+parameters[${var}_BG]})) || bg_var=${var}_BG
       fi
-      _yamato_add $name "${(P)bg}" "${(P)format}" name=$name version=${field#*=}
+      _yamato_add $name "${(P)bg_var}" "${(P)format_var}" name=$name version=${field#*=}
       tools+=($name)
     done
   fi
   if ((lock)); then
-    _yamato_add '' '' "$YAMATO_DIR_LOCK_FORMAT"
+    format=$YAMATO_DIR_LOCK_FORMAT values=()
+    for value in "${values[@]}"; do
+      format=${format//\$${value%%=*}/${${${(V)value#*=}//\%/%%}//\$/$'\3'}}
+    done
+    REPLY=${format//$'\3'/\$}
     lock=$REPLY
   fi
   _yamato_add dir "$YAMATO_DIR_BG" "${YAMATO_DIR_FORMAT//\$lock/$mark}" path=$dir
