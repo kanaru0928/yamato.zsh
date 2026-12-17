@@ -141,6 +141,7 @@ GitHub の Actions 画面から Release workflow を `main` で実行します�
 
 1. 前回のタグ以降のコミットから、[git-cliff](https://git-cliff.org/) が次の版を決めます。
    `feat` はマイナー、破壊的変更はメジャー、それ以外はパッチを上げます。
+   ただしメジャー版が 0 の間は、破壊的変更でもマイナーを上げます（[`cliff.toml`](cliff.toml)）。
 2. 各プラットフォームのバックエンドをビルドします。
 3. バックエンドの SHA-256 で [`assets.zsh`](assets.zsh) を更新し、`main` にコミットします。
 4. そのコミットにタグを付けて Release を作り、バックエンドを添付します。
