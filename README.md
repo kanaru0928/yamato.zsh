@@ -18,13 +18,13 @@ yamato/src git:main [!?]                              rust v1.100.0
 
 ```toml
 [plugins.yamato]
-github = "kanaru0928/yamato"
+github = "kanaru0928/yamato.zsh"
 ```
 
 ### oh-my-zsh
 
 ```zsh
-git clone https://github.com/kanaru0928/yamato "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/yamato"
+git clone https://github.com/kanaru0928/yamato.zsh "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/yamato"
 ```
 
 `.zshrc` で `ZSH_THEME=""` にし、`plugins` に `yamato` を加えます。
@@ -32,7 +32,7 @@ git clone https://github.com/kanaru0928/yamato "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/c
 ### 手動
 
 ```zsh
-git clone https://github.com/kanaru0928/yamato ~/.yamato
+git clone https://github.com/kanaru0928/yamato.zsh ~/.yamato
 echo 'source ~/.yamato/yamato.plugin.zsh' >> ~/.zshrc
 ```
 

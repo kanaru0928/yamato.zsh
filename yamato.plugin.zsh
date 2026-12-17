@@ -347,7 +347,7 @@ _yamato_locate() {
     fi
     _yamato_bin=$file
     exec {fd}< <(zsh -f $_yamato_dir/install.zsh \
-      https://github.com/kanaru0928/yamato/releases/download/$fields[3]/yamato-$os-$CPUTYPE \
+      https://github.com/kanaru0928/yamato.zsh/releases/download/$fields[3]/yamato-$os-$CPUTYPE \
       $fields[4] $file 2>/dev/null)
     zle -F -w $fd _yamato_installed
     return 1
