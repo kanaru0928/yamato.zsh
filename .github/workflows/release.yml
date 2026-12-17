@@ -1,14 +1,35 @@
 name: Release
 
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+      sha: ${{ steps.bump.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: taiki-e/install-action@git-cliff
+      - id: bump
+        run: |
+          version=$(git-cliff --bumped-version)
+          if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
+            echo "::error::No commits to release since $version."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: version
     strategy:
       matrix:
         include:
@@ -27,32 +48,52 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
       - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
       - run: cargo build --release --locked --bin yamato --target ${{ matrix.target }}
-      - name: Upload
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          cp target/${{ matrix.target }}/release/yamato ${{ matrix.asset }}
-          gh release upload "$TAG" ${{ matrix.asset }} --clobber
+      - run: cp target/${{ matrix.target }}/release/yamato ${{ matrix.asset }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
 
-  assets:
-    needs: build
+  release:
+    needs: [version, build]
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - name: Summarize assets.zsh entries
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name }}
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          fetch-depth: 0
+      - uses: taiki-e/install-action@git-cliff
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: yamato-*
+          merge-multiple: true
+          path: dist
+      - name: Write release notes
+        run: git-cliff --unreleased --tag "$VERSION" --strip all > notes.md
+      # The tagged commit pins the hashes of the binaries attached to it.
+      - name: Commit assets.zsh
         run: |
-          gh release download "$TAG" --pattern 'yamato-*' --dir assets
           {
-            echo '```zsh'
-            for file in assets/yamato-*; do
-              name=${file#assets/yamato-}
-              echo "  \"${name%%-*} ${name#*-} $TAG $(sha256sum "$file" | cut -d' ' -f1)\""
+            echo '# Release binaries the plugin downloads, as "OS CPUTYPE VERSION SHA256".'
+            echo '# The release workflow rewrites these lines.'
+            echo '_yamato_assets=('
+            for file in dist/yamato-*; do
+              name=${file#dist/yamato-}
+              echo "  \"${name%%-*} ${name#*-} $VERSION $(sha256sum "$file" | cut -d' ' -f1)\""
             done
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo ')'
+          } > assets.zsh
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "chore(plugin): $VERSION のバックエンドを取得対象にする" assets.zsh
+          # Fails if main has moved since the binaries were built.
+          git push origin HEAD:main
+      - name: Create release
+        run: gh release create "$VERSION" dist/yamato-* --target "$(git rev-parse HEAD)" --title "$VERSION" --notes-file notes.md

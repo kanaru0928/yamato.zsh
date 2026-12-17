@@ -1,5 +1,5 @@
 # Release binaries the plugin downloads, as "OS CPUTYPE VERSION SHA256".
-# Update these lines from the summary of the release workflow.
+# The release workflow rewrites these lines.
 _yamato_assets=(
   "darwin arm64 v0.1.0 75089661279e1e910f8368418c4b61e63d1f1a8cde0735ba3cf5312ab35ed809"
   "darwin x86_64 v0.1.0 06d1ecbae980cd6aaaa30b7b2c12d62861ff04f5818c1006a299f58eac503705"
