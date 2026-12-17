@@ -20,7 +20,7 @@
 
 - OS:
 - zsh のバージョン:
-- yamato のバージョンまたは commit:
+- yamato.zsh のバージョンまたは commit:
 
 ## 補足情報
 
