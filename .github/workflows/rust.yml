@@ -1,9 +1,19 @@
-name: CI
+name: Rust
 
 on:
   push:
     branches: [main]
+    paths: &paths
+      - "**.rs"
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - .cargo/**
+      # tests/prompt.rs runs the generated plugin, and a test checks that it is up to date.
+      - "**.zsh"
+      - .github/actions/setup-zsh/**
+      - .github/workflows/rust.yml
   pull_request:
+    paths: *paths
 
 permissions:
   contents: read
@@ -31,21 +41,3 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test
-
-  zsh:
-    runs-on: ubuntu-latest
-    env:
-      SHFMT_VERSION: v3.15.0
-      SHFMT_SHA256: f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-zsh
-      - name: Install shfmt
-        run: |
-          curl -fsSL -o shfmt "https://github.com/mvdan/sh/releases/download/${SHFMT_VERSION}/shfmt_${SHFMT_VERSION}_linux_amd64"
-          echo "${SHFMT_SHA256}  shfmt" | sha256sum --check
-          sudo install -m 755 shfmt /usr/local/bin/shfmt
-      - name: Check syntax
-        run: git ls-files -z '*.zsh' | xargs -0 -n 1 zsh -n
-      - name: Check format
-        run: git ls-files -z '*.zsh' | xargs -0 shfmt -ln zsh -i 2 -ci -d
