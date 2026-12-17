@@ -1,16 +1,27 @@
 #!/bin/zsh -f
 # Usage: build-plugin.zsh [--check]
-# Writes yamato.plugin.zsh from plugin/yamato.zsh. A function marked with
-# "# @inline" on the line above it is removed with its comment, and each line
-# that only calls it is replaced by its body. With --check, fails instead of
+# Writes yamato.plugin.zsh by joining plugin/*.zsh in name order. A function
+# marked with "# @inline" on the line above it is removed with its comment,
+# and each line that only calls it is replaced by its body. With --check, fails instead of
 # writing when yamato.plugin.zsh is out of date.
 setopt err_exit extended_glob
 
 root=${0:A:h:h}
-src=$root/plugin/yamato.zsh out=$root/yamato.plugin.zsh
+out=$root/yamato.plugin.zsh
 typeset -A bodies
-typeset -a lines keep result
-while IFS= read -r line; do lines+=("$line"); done <$src
+typeset -a lines origins keep result
+typeset -i n
+for file in $root/plugin/*.zsh(n); do
+  if (($#lines)); then
+    lines+=('')
+    origins+=('')
+  fi
+  n=0
+  while IFS= read -r line; do
+    lines+=("$line")
+    origins+=("plugin/${file:t}:$((++n))")
+  done <$file
+done
 typeset -i i j start
 
 # Inlined bodies run in the caller, so they take input only from its
@@ -18,7 +29,7 @@ typeset -i i j start
 for ((i = 1; i <= $#lines; i++)); do
   [[ $lines[i] == '# @inline' ]] || continue
   if [[ ${lines[i+1]} != (#b)(_[a-z_]##)'() {' ]]; then
-    print -u2 "$src:$i: @inline must precede a function definition"
+    print -u2 "$origins[i]: @inline must precede a function definition"
     exit 1
   fi
   name=$match[1] body=()
@@ -28,7 +39,7 @@ for ((i = 1; i <= $#lines; i++)); do
   for ((j = i + 2; j <= $#lines; j++)); do
     [[ $lines[j] != '}' ]] || break
     if [[ $lines[j] == *(\$[0-9@*#]|\$\{[0-9@*#]|return|local|typeset|shift)* ]]; then
-      print -u2 "$src:$j: $name cannot be inlined: $lines[j]"
+      print -u2 "$origins[j]: $name cannot be inlined: $lines[j]"
       exit 1
     fi
     body+=("${lines[j]#  }")
@@ -38,7 +49,7 @@ for ((i = 1; i <= $#lines; i++)); do
   for (( ; start <= j; start++)); do keep[start]=0; done
 done
 
-result=('# Generated from plugin/yamato.zsh by scripts/build-plugin.zsh. Do not edit.')
+result=('# Generated from plugin/*.zsh by scripts/build-plugin.zsh. Do not edit.')
 for ((i = 1; i <= $#lines; i++)); do
   [[ $keep[i] != 0 ]] || continue
   if [[ $lines[i] == (#b)(' '#)(_[a-z_]##) && -n ${bodies[$match[2]]-} ]]; then
@@ -58,7 +69,7 @@ done
 
 if [[ $1 == --check ]]; then
   if [[ "$(<$out)" != ${(F)result} ]]; then
-    print -u2 "yamato.plugin.zsh is out of date. Run scripts/build-plugin.zsh."
+    print -u2 "yamato.plugin.zsh is out of date. Run make."
     exit 1
   fi
 else
