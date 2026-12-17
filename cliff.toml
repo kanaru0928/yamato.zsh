@@ -1,0 +1,4 @@
+# Settings not given here use git-cliff's defaults.
+[bump]
+# While the major version is 0, a breaking change bumps the minor version.
+breaking_always_bump_major = false
