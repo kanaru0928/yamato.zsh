@@ -38,6 +38,7 @@ typeset -ga _yamato_env_names=(
 typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
 typeset -gi _yamato_columns=0 _yamato_prompt_checked=0 _yamato_suppress_value=0
 typeset -gi _yamato_status=0
+typeset -g _yamato_layout_key='' _yamato_layout_next=''
 typeset -gi _yamato_fd=-1 _yamato_id=0 _yamato_ready=0 _yamato_sent=0
 typeset -g _yamato_active='' _yamato_buffer='' _yamato_outbound=''
 typeset -g _yamato_dir=${${(%):-%x}:A:h} _yamato_bin=''
@@ -208,9 +209,20 @@ _yamato_layout() {
   local -a tools
   local REPLY left right input
   local -i width=$((COLUMNS > 1 ? COLUMNS - 1 : 1)) left_width right_width
-  local expand=''
+  local expand='' name
   [[ ! -o promptpercent ]] || expand=1
   _yamato_columns=$COLUMNS
+  # Empty Enter repeats the same inputs, so reuse the last prompt for them.
+  local key=$1$'\1'$COLUMNS$'\1'$_yamato_status$'\1'$options[promptpercent]
+  key+=$options[promptbang]$options[promptsubst]$'\1'${(%):-%~}$'\1'${VIRTUAL_ENV-}
+  key+=$'\1'$_yamato_value[directory]$'\1'$_yamato_value[tools]
+  for name in ${(ko)parameters[(I)YAMATO_*]}; do
+    key+=$'\1'$name=${(Pkvj:\2:)name}
+  done
+  if [[ $key == "$_yamato_layout_key" ]]; then
+    _yamato_next=$_yamato_layout_next
+    return
+  fi
   _yamato_sections "$1"
   _yamato_join left "${YAMATO_LEFT[@]}"
   left=$REPLY
@@ -244,6 +256,8 @@ _yamato_layout() {
   [[ ! -o promptsubst ]] || REPLY='${_yamato_display}'
   [[ ! -o promptpercent ]] || REPLY="%{%}$REPLY"
   _yamato_next=$REPLY
+  _yamato_layout_key=$key
+  _yamato_layout_next=$REPLY
 }
 
 _yamato_render() {
