@@ -45,6 +45,21 @@ echo 'source ~/.yamato/yamato.plugin.zsh' >> ~/.zshrc
 `assets.zsh` に該当する行がない場合は、`PATH` 上の `yamato` を起動します。
 `YAMATO_BIN` を設定すると、ダウンロードせずにそのバックエンドを起動します。
 
+### zcompile
+
+`yamato.plugin.zsh` を `zcompile` しておくと、読み込みが速くなります。
+次のコマンドで、同じディレクトリに `yamato.plugin.zsh.zwc` を作ります。
+パスはインストール先に合わせてください。
+
+```zsh
+zcompile ~/.yamato/yamato.plugin.zsh
+```
+
+zsh は、`.zwc` が元のファイルより新しく、読み込む zsh と同じ版で作られている場合だけ `.zwc` を読みます。
+それ以外の場合は元のファイルを読むので、プラグインや zsh を更新したら、もう一度 `zcompile` を実行してください。
+`.zwc` より古い更新日時のまま元のファイルを置き換えると、中身が違っても `.zwc` が読まれます。
+その場合は `.zwc` を削除するか作り直してください。
+
 ## 試し方
 
 リポジトリのルートで次のコマンドを実行します。
