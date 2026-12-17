@@ -1,3 +1,4 @@
+# Generated from plugin/*.zsh by `cargo xtask build-plugin`. Do not edit.
 [[ -o interactive ]] || return 0
 ((${+_yamato_state})) && return 0
 
@@ -20,54 +21,120 @@ typeset -g YAMATO_ARROW_ERROR_FORMAT=${YAMATO_ARROW_ERROR_FORMAT-'%B%F{red}❯%f
 typeset -g YAMATO_SEPARATOR=${YAMATO_SEPARATOR-' '}
 typeset -g YAMATO_LEFT_DIVIDER=${YAMATO_LEFT_DIVIDER-''}
 typeset -g YAMATO_RIGHT_DIVIDER=${YAMATO_RIGHT_DIVIDER-''}
-((${+YAMATO_GIT_SYMBOLS})) || typeset -gA YAMATO_GIT_SYMBOLS
-() {
-  local key value
-  for key value in ahead '⇡' behind '⇣' diverged '⇕' stash '$' conflict '=' \
-    deleted '✘' renamed '»' modified '!' staged '+' untracked '?'; do
-    ((${+YAMATO_GIT_SYMBOLS[$key]})) || YAMATO_GIT_SYMBOLS[$key]=$value
-  done
-}
-typeset -gA _yamato_state _yamato_value _yamato_expires
-typeset -g _yamato_display _yamato_segment _yamato_base_prompt
-typeset -g _yamato_env _yamato_items _yamato_current_env _yamato_current_items
-typeset -ga _yamato_env_names=(
-  PATH HOME VIRTUAL_ENV RUSTUP_TOOLCHAIN PYENV_VERSION JAVA_HOME GOTOOLCHAIN
-  GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+# Keys set before loading take precedence over the defaults.
+typeset -gA YAMATO_GIT_SYMBOLS=(
+  ahead '⇡' behind '⇣' diverged '⇕' stash '$' conflict '='
+  deleted '✘' renamed '»' modified '!' staged '+' untracked '?'
+  ${YAMATO_GIT_SYMBOLS+"${(@kv)YAMATO_GIT_SYMBOLS}"}
 )
-typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
-typeset -gi _yamato_columns=0 _yamato_prompt_checked=0 _yamato_suppress_value=0
-typeset -gi _yamato_status=0
+
+typeset -gA _yamato_state _yamato_value _yamato_expires
 typeset -gi _yamato_fd=-1 _yamato_id=0 _yamato_ready=0 _yamato_sent=0
 typeset -g _yamato_active='' _yamato_buffer='' _yamato_outbound=''
-typeset -g _yamato_dir=${${(%):-%x}:A:h} _yamato_bin=''
+
+_yamato_disconnect() {
+  zle -F $_yamato_fd
+  zpty -d _yamato
+  _yamato_fd=-1
+  _yamato_active=''
+  _yamato_buffer=''
+  _yamato_outbound=''
+}
+
+_yamato_write() {
+  [[ -n $_yamato_outbound ]] || return 0
+  # syswrite counts bytes. Keep each chunk below the macOS PTY buffer and
+  # wait for the reader to acknowledge the entire chunk before continuing.
+  setopt localoptions
+  unsetopt multibyte
+  local -i written=0
+  if ! syswrite -c written -o $_yamato_fd -- "${_yamato_outbound:0:768}"; then
+    if ((written == 0)) && [[ $errnos[ERRNO] != (EAGAIN|EWOULDBLOCK) ]]; then
+      _yamato_disconnect
+      return
+    fi
+  fi
+  ((_yamato_sent += written))
+  _yamato_outbound=${_yamato_outbound:$written}
+}
+
+_yamato_send() {
+  ((_yamato_fd >= 0)) && [[ -z $_yamato_active ]] || return 0
+  [[ $_yamato_state[directory] != final || $_yamato_state[tools] != final ]] || return 0
+  _yamato_active="$_yamato_context $_yamato_command"
+  ((++_yamato_id))
+  _yamato_sent=0
+  _yamato_outbound="$_yamato_id $_yamato_active $_yamato_items"$'\0'"$_yamato_env"$'\0'
+  ((_yamato_ready)) || return 0
+  _yamato_write
+}
+
+_yamato_accept() {
+  local line=$1
+  if [[ $line == ready || $line == "+$_yamato_sent" ]]; then
+    _yamato_ready=1
+    _yamato_write
+    return
+  fi
+  [[ -n $_yamato_active && ${line%% *} == $_yamato_id ]] || return 0
+  local active=$_yamato_active
+  [[ $line != "$_yamato_id done" ]] || _yamato_active=''
+  [[ $CONTEXT == start ]] && _yamato_same_context || return 0
+  if [[ $active != "$_yamato_context $_yamato_command" ]]; then
+    _yamato_send
+    return
+  fi
+  [[ -n $_yamato_active ]] || return 0
+  if [[ $line != <->' '(directory|tools)' '<->$'\t'* ]]; then
+    _yamato_disconnect
+    return
+  fi
+  local header=${line%%$'\t'*} value=${line#*$'\t'}
+  local source=${${header#* }%% *} expiry=${header##* }
+  [[ $_yamato_state[$source] != final && $expiry != 0 ]] || return 0
+  _yamato_state[$source]=final
+  _yamato_expires[$source]=$expiry
+  [[ ${_yamato_value[$source]} != "$value" ]] || return 0
+  _yamato_value[$source]=$value
+  _yamato_render redraw
+}
+
+_yamato_receive() {
+  emulate -L zsh
+  local chunk line
+  if sysread -i "$1" -s 4096 chunk; then
+    _yamato_buffer+=$chunk
+  elif (($? == 2)) && [[ $errnos[ERRNO] == (EAGAIN|EWOULDBLOCK) ]]; then
+    return 0
+  else
+    _yamato_disconnect
+    return
+  fi
+  while [[ $_yamato_buffer == *$'\n'* ]]; do
+    line=${_yamato_buffer%%$'\n'*}
+    _yamato_buffer=${_yamato_buffer#*$'\n'}
+    _yamato_accept "${line%$'\r'}"
+  done
+  if ((${#_yamato_buffer} > 32768)); then
+    _yamato_disconnect
+  fi
+}
+
+_yamato_connect() {
+  local REPLY
+  _yamato_bin=$1
+  zpty -b _yamato 'exec "$_yamato_bin" 2>/dev/null' 2>/dev/null || return 0
+  _yamato_fd=$REPLY
+  if ! zle -F -w $_yamato_fd _yamato_receive; then
+    zpty -d _yamato
+    _yamato_fd=-1
+    return 0
+  fi
+  _yamato_send
+}
 
 # Text attributes and %{...%} take no cells in the terminal.
 typeset -g _yamato_zero='%([BSUbfksu]|([FK]|){*}|\{*%\})'
-
-# Expand a format once. Values are escaped, so they are never parsed as
-# prompt sequences, and their text never matches a later $name.
-_yamato_format() {
-  setopt localoptions extendedglob
-  local format=$1 value
-  local -A values
-  shift
-  for value in "$@"; do
-    values[${value%%=*}]=${${(V)value#*=}//\%/%%}
-  done
-  REPLY=''
-  while [[ $format == *\$* ]]; do
-    REPLY+=${format%%\$*}
-    format=${format#*\$}
-    if [[ $format == (#b)([a-z]##)(*) ]] && ((${+values[$match[1]]})); then
-      REPLY+=$values[$match[1]]
-      format=$match[2]
-    else
-      REPLY+='$'
-    fi
-  done
-  REPLY+=$format
-}
 
 # Visible text of a prompt string. Pass expand to also apply escapes such
 # as %n, which only run with prompt_percent.
@@ -78,173 +145,26 @@ _yamato_plain() {
   REPLY=${text//$'\1'/%}
 }
 
+# Expand a format and store it as the item KEY.
 _yamato_add() {
-  local key=$1 bg=$2
-  shift 2
-  _yamato_format "$@"
+  local key=$1 bg=$2 format=$3 value
+  local -a values=("${@:4}")
+  for value in "${values[@]}"; do
+    format=${format//\$${value%%=*}/${${${(V)value#*=}//\%/%%}//\$/$'\3'}}
+  done
+  REPLY=${format//$'\3'/\$}
   sections[$key]=$REPLY
   [[ ! -o promptpercent ]] || bgs[$key]=$bg
 }
 
-_yamato_sections() {
-  local -a fields
-  local field flags='' head='' lock='' dir name var format bg mark=$'\2'
-  local -i depth=$YAMATO_DIR_DEPTH ahead=0 behind=0
-  ((depth >= 0)) || depth=0
-  local spec="%${depth}~"
-  dir=${(%)spec}
-  if [[ $1 == cached ]]; then
-    fields=("${(@ps:\t:)_yamato_value[directory]}")
-    for field in "${fields[@]}"; do
-      case $field in
-        head=*) head=${field#head=} ;;
-        dir=*) ((YAMATO_DIR_REPO)) && dir=${field#dir=} ;;
-        lock) lock=1 ;;
-        ahead) ahead=1 ;;
-        behind) behind=1 ;;
-        ?*) flags+=${YAMATO_GIT_SYMBOLS[$field]} ;;
-      esac
-    done
-    if ((ahead && behind)); then
-      flags=$YAMATO_GIT_SYMBOLS[diverged]$flags
-    elif ((ahead)); then
-      flags=$YAMATO_GIT_SYMBOLS[ahead]$flags
-    elif ((behind)); then
-      flags=$YAMATO_GIT_SYMBOLS[behind]$flags
-    fi
-    if [[ -n $head ]]; then
-      local git_status=''
-      if [[ -n $flags ]]; then
-        _yamato_format "$YAMATO_GIT_STATUS_FORMAT" flags=$flags
-        git_status=$REPLY
-      fi
-      # The status is a prompt string, so insert it after the values are escaped.
-      _yamato_add git "$YAMATO_GIT_BG" "${YAMATO_GIT_FORMAT//\$status/$mark}" branch=$head
-      sections[git]=${sections[git]//$mark/$git_status}
-    fi
-    for field in "${(@ps:\t:)_yamato_value[tools]}"; do
-      [[ $field == *=* ]] || continue
-      name=${field%%=*}
-      format=YAMATO_TOOL_FORMAT bg=YAMATO_TOOL_BG
-      if [[ $name != *[^[:alnum:]_]* ]]; then
-        var=YAMATO_${(U)name}
-        ((! ${+parameters[${var}_FORMAT]})) || format=${var}_FORMAT
-        ((! ${+parameters[${var}_BG]})) || bg=${var}_BG
-      fi
-      _yamato_add $name "${(P)bg}" "${(P)format}" name=$name version=${field#*=}
-      tools+=($name)
-    done
-  fi
-  if ((lock)); then
-    _yamato_format "$YAMATO_DIR_LOCK_FORMAT"
-    lock=$REPLY
-  fi
-  _yamato_add dir "$YAMATO_DIR_BG" "${YAMATO_DIR_FORMAT//\$lock/$mark}" path=$dir
-  sections[dir]=${sections[dir]//$mark/$lock}
-  if ((_yamato_status)); then
-    _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_ERROR_FORMAT"
-  else
-    _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_FORMAT"
-  fi
-  [[ -z ${VIRTUAL_ENV-} ]] || _yamato_add venv "$YAMATO_VENV_BG" "$YAMATO_VENV_FORMAT" name=${VIRTUAL_ENV:t}
-  return 0
-}
-
-# Join items in order. Items with a background are drawn as Powerline
-# segments: right-pointing dividers on the left, left-pointing on the right.
-_yamato_join() {
-  local side=$1 item bg='' previous='' sep=$YAMATO_SEPARATOR
-  local -i started=0
-  local -a keys
-  shift
-  for item in "$@"; do
-    if [[ $item == tools ]]; then
-      keys+=("${tools[@]}")
-    else
-      keys+=($item)
-    fi
-  done
-  REPLY=''
-  for item in "${keys[@]}"; do
-    [[ -n ${sections[$item]} ]] || continue
-    bg=${bgs[$item]}
-    if [[ $side == left ]]; then
-      if [[ -n $previous && -n $bg ]]; then
-        REPLY+="%F{$previous}%K{$bg}$YAMATO_LEFT_DIVIDER%f"
-      elif [[ -n $previous ]]; then
-        REPLY+="%k%F{$previous}$YAMATO_LEFT_DIVIDER%f$sep"
-      elif [[ -n $bg ]]; then
-        ((! started)) || REPLY+=$sep
-        REPLY+="%K{$bg}"
-      elif ((started)); then
-        REPLY+=$sep
-      fi
-    else
-      if [[ -n $previous && -n $bg ]]; then
-        REPLY+="%F{$bg}%K{$previous}$YAMATO_RIGHT_DIVIDER%f%K{$bg}"
-      elif [[ -n $previous ]]; then
-        REPLY+="%k$sep"
-      elif [[ -n $bg ]]; then
-        ((! started)) || REPLY+=$sep
-        REPLY+="%F{$bg}$YAMATO_RIGHT_DIVIDER%f%K{$bg}"
-      elif ((started)); then
-        REPLY+=$sep
-      fi
-    fi
-    REPLY+=${sections[$item]}
-    previous=$bg
-    started=1
-  done
-  if [[ -n $previous && $side == left ]]; then
-    REPLY+="%k%F{$previous}$YAMATO_LEFT_DIVIDER%f"
-  elif [[ -n $previous ]]; then
-    REPLY+='%k'
-  fi
-  [[ -o promptpercent ]] || _yamato_plain "$REPLY"
-}
-
-_yamato_layout() {
-  local -A sections bgs
-  local -a tools
-  local REPLY left right input
-  local -i width=$((COLUMNS > 1 ? COLUMNS - 1 : 1)) left_width right_width
-  local expand=''
-  [[ ! -o promptpercent ]] || expand=1
-  _yamato_columns=$COLUMNS
-  _yamato_sections "$1"
-  _yamato_join left "${YAMATO_LEFT[@]}"
-  left=$REPLY
-  REPLY=$left
-  [[ -z $expand ]] || _yamato_plain "$left" 1
-  left_width=${(m)#REPLY}
-  _yamato_join right "${YAMATO_RIGHT[@]}"
-  right=$REPLY
-  REPLY=$right
-  [[ -z $expand ]] || _yamato_plain "$right" 1
-  right_width=${(m)#REPLY}
-  _yamato_join left "${YAMATO_INPUT[@]}"
-  input="$REPLY "
-  # ZLE's RPROMPT belongs to the input line. Pad the header in terminal
-  # cells instead, dropping the right side before shortening the path.
-  if ((left_width + right_width + 1 <= width)) && [[ -n $right ]]; then
-    left+="${(l:width - left_width - right_width:)}$right"
-  elif ((left_width > width)); then
-    if [[ -n $expand ]]; then
-      left="%${width}<<$left%<<"
-    else
-      left=${(ml:$width:)left}
-    fi
-  fi
-  REPLY=$input
-  [[ -z $left ]] || REPLY=$left$'\n'$input
-  [[ ! -o promptbang ]] || REPLY=${REPLY//\!/!!}
-  _yamato_display=$REPLY
-  # With prompt_subst, only a fixed parameter reference enters the prompt
-  # parser. Its value (including $(), backticks, etc.) is never re-evaluated.
-  [[ ! -o promptsubst ]] || REPLY='${_yamato_display}'
-  [[ ! -o promptpercent ]] || REPLY="%{%}$REPLY"
-  _yamato_next=$REPLY
-}
+typeset -g _yamato_segment _yamato_base_prompt
+typeset -g _yamato_env _yamato_items _yamato_current_env _yamato_current_items
+typeset -ga _yamato_env_names=(
+  PATH HOME VIRTUAL_ENV RUSTUP_TOOLCHAIN PYENV_VERSION JAVA_HOME GOTOOLCHAIN
+  GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+)
+typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
+typeset -gi _yamato_prompt_checked=0 _yamato_suppress_value=0 _yamato_status=0
 
 _yamato_render() {
   ((_yamato_suppress_value)) && return 0
@@ -367,106 +287,7 @@ _yamato_line_init() {
   _yamato_send
 }
 
-_yamato_disconnect() {
-  zle -F $_yamato_fd
-  zpty -d _yamato
-  _yamato_fd=-1
-  _yamato_active=''
-  _yamato_buffer=''
-  _yamato_outbound=''
-}
-
-_yamato_write() {
-  [[ -n $_yamato_outbound ]] || return 0
-  # syswrite counts bytes. Keep each chunk below the macOS PTY buffer and
-  # wait for the reader to acknowledge the entire chunk before continuing.
-  setopt localoptions
-  unsetopt multibyte
-  local -i written=0
-  if ! syswrite -c written -o $_yamato_fd -- "${_yamato_outbound:0:768}"; then
-    if ((written == 0)) && [[ $errnos[ERRNO] != (EAGAIN|EWOULDBLOCK) ]]; then
-      _yamato_disconnect
-      return
-    fi
-  fi
-  ((_yamato_sent += written))
-  _yamato_outbound=${_yamato_outbound:$written}
-}
-
-_yamato_send() {
-  ((_yamato_fd >= 0)) && [[ -z $_yamato_active ]] || return 0
-  [[ $_yamato_state[directory] != final || $_yamato_state[tools] != final ]] || return 0
-  _yamato_active="$_yamato_context $_yamato_command"
-  ((++_yamato_id))
-  _yamato_sent=0
-  _yamato_outbound="$_yamato_id $_yamato_active $_yamato_items"$'\0'"$_yamato_env"$'\0'
-  ((_yamato_ready)) || return 0
-  _yamato_write
-}
-
-_yamato_accept() {
-  local line=$1
-  if [[ $line == ready || $line == "+$_yamato_sent" ]]; then
-    _yamato_ready=1
-    _yamato_write
-    return
-  fi
-  [[ -n $_yamato_active && ${line%% *} == $_yamato_id ]] || return 0
-  local active=$_yamato_active
-  [[ $line != "$_yamato_id done" ]] || _yamato_active=''
-  [[ $CONTEXT == start ]] && _yamato_same_context || return 0
-  if [[ $active != "$_yamato_context $_yamato_command" ]]; then
-    _yamato_send
-    return
-  fi
-  [[ -n $_yamato_active ]] || return 0
-  if [[ $line != <->' '(directory|tools)' '<->$'\t'* ]]; then
-    _yamato_disconnect
-    return
-  fi
-  local header=${line%%$'\t'*} value=${line#*$'\t'}
-  local source=${${header#* }%% *} expiry=${header##* }
-  [[ $_yamato_state[$source] != final && $expiry != 0 ]] || return 0
-  _yamato_state[$source]=final
-  _yamato_expires[$source]=$expiry
-  [[ ${_yamato_value[$source]} != "$value" ]] || return 0
-  _yamato_value[$source]=$value
-  _yamato_render redraw
-}
-
-_yamato_receive() {
-  emulate -L zsh
-  local chunk line
-  if sysread -i "$1" -s 4096 chunk; then
-    _yamato_buffer+=$chunk
-  elif (($? == 2)) && [[ $errnos[ERRNO] == (EAGAIN|EWOULDBLOCK) ]]; then
-    return 0
-  else
-    _yamato_disconnect
-    return
-  fi
-  while [[ $_yamato_buffer == *$'\n'* ]]; do
-    line=${_yamato_buffer%%$'\n'*}
-    _yamato_buffer=${_yamato_buffer#*$'\n'}
-    _yamato_accept "${line%$'\r'}"
-  done
-  if ((${#_yamato_buffer} > 32768)); then
-    _yamato_disconnect
-  fi
-}
-
-_yamato_connect() {
-  local REPLY
-  _yamato_bin=$1
-  zpty -b _yamato 'exec "$_yamato_bin" 2>/dev/null' 2>/dev/null || return 0
-  _yamato_fd=$REPLY
-  if ! zle -F -w $_yamato_fd _yamato_receive; then
-    zpty -d _yamato
-    _yamato_fd=-1
-    return 0
-  fi
-  _yamato_send
-}
+typeset -g _yamato_dir=${${(%):-%x}:A:h} _yamato_bin=''
 
 # A pinned release binary is downloaded in the background. The prompt keeps
 # its local items until the download finishes, then connects.
@@ -517,6 +338,192 @@ _yamato_start() {
   elif _yamato_locate; then
     _yamato_connect $REPLY
   fi
+}
+
+_yamato_sections() {
+  local -a fields
+  local field flags='' head='' lock='' dir name var format_var bg_var mark=$'\2'
+  local format value
+  local -a values
+  local -i depth=$YAMATO_DIR_DEPTH ahead=0 behind=0
+  ((depth >= 0)) || depth=0
+  local spec="%${depth}~"
+  dir=${(%)spec}
+  if [[ $1 == cached ]]; then
+    fields=("${(@ps:\t:)_yamato_value[directory]}")
+    for field in "${fields[@]}"; do
+      case $field in
+        head=*) head=${field#head=} ;;
+        dir=*) ((YAMATO_DIR_REPO)) && dir=${field#dir=} ;;
+        lock) lock=1 ;;
+        ahead) ahead=1 ;;
+        behind) behind=1 ;;
+        ?*) flags+=${YAMATO_GIT_SYMBOLS[$field]} ;;
+      esac
+    done
+    if ((ahead && behind)); then
+      flags=$YAMATO_GIT_SYMBOLS[diverged]$flags
+    elif ((ahead)); then
+      flags=$YAMATO_GIT_SYMBOLS[ahead]$flags
+    elif ((behind)); then
+      flags=$YAMATO_GIT_SYMBOLS[behind]$flags
+    fi
+    if [[ -n $head ]]; then
+      local git_status=''
+      if [[ -n $flags ]]; then
+        format=$YAMATO_GIT_STATUS_FORMAT values=(flags=$flags)
+        for value in "${values[@]}"; do
+          format=${format//\$${value%%=*}/${${${(V)value#*=}//\%/%%}//\$/$'\3'}}
+        done
+        REPLY=${format//$'\3'/\$}
+        git_status=$REPLY
+      fi
+      # The status is a prompt string, so insert it after the values are escaped.
+      _yamato_add git "$YAMATO_GIT_BG" "${YAMATO_GIT_FORMAT//\$status/$mark}" branch=$head
+      sections[git]=${sections[git]//$mark/$git_status}
+    fi
+    for field in "${(@ps:\t:)_yamato_value[tools]}"; do
+      [[ $field == *=* ]] || continue
+      name=${field%%=*}
+      format_var=YAMATO_TOOL_FORMAT bg_var=YAMATO_TOOL_BG
+      if [[ $name != *[^[:alnum:]_]* ]]; then
+        var=YAMATO_${(U)name}
+        ((! ${+parameters[${var}_FORMAT]})) || format_var=${var}_FORMAT
+        ((! ${+parameters[${var}_BG]})) || bg_var=${var}_BG
+      fi
+      _yamato_add $name "${(P)bg_var}" "${(P)format_var}" name=$name version=${field#*=}
+      tools+=($name)
+    done
+  fi
+  if ((lock)); then
+    format=$YAMATO_DIR_LOCK_FORMAT values=()
+    for value in "${values[@]}"; do
+      format=${format//\$${value%%=*}/${${${(V)value#*=}//\%/%%}//\$/$'\3'}}
+    done
+    REPLY=${format//$'\3'/\$}
+    lock=$REPLY
+  fi
+  _yamato_add dir "$YAMATO_DIR_BG" "${YAMATO_DIR_FORMAT//\$lock/$mark}" path=$dir
+  sections[dir]=${sections[dir]//$mark/$lock}
+  if ((_yamato_status)); then
+    _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_ERROR_FORMAT"
+  else
+    _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_FORMAT"
+  fi
+  [[ -z ${VIRTUAL_ENV-} ]] || _yamato_add venv "$YAMATO_VENV_BG" "$YAMATO_VENV_FORMAT" name=${VIRTUAL_ENV:t}
+  return 0
+}
+
+# Join items in order. Items with a background are drawn as Powerline
+# segments: right-pointing dividers on the left, left-pointing on the right.
+_yamato_join() {
+  local side=$1 item bg='' previous='' sep=$YAMATO_SEPARATOR
+  local -i started=0
+  local -a keys
+  shift
+  for item in "$@"; do
+    if [[ $item == tools ]]; then
+      keys+=("${tools[@]}")
+    else
+      keys+=($item)
+    fi
+  done
+  REPLY=''
+  for item in "${keys[@]}"; do
+    [[ -n ${sections[$item]} ]] || continue
+    bg=${bgs[$item]}
+    if [[ $side == left ]]; then
+      if [[ -n $previous && -n $bg ]]; then
+        REPLY+="%F{$previous}%K{$bg}$YAMATO_LEFT_DIVIDER%f"
+      elif [[ -n $previous ]]; then
+        REPLY+="%k%F{$previous}$YAMATO_LEFT_DIVIDER%f$sep"
+      elif [[ -n $bg ]]; then
+        ((! started)) || REPLY+=$sep
+        REPLY+="%K{$bg}"
+      elif ((started)); then
+        REPLY+=$sep
+      fi
+    else
+      if [[ -n $previous && -n $bg ]]; then
+        REPLY+="%F{$bg}%K{$previous}$YAMATO_RIGHT_DIVIDER%f%K{$bg}"
+      elif [[ -n $previous ]]; then
+        REPLY+="%k$sep"
+      elif [[ -n $bg ]]; then
+        ((! started)) || REPLY+=$sep
+        REPLY+="%F{$bg}$YAMATO_RIGHT_DIVIDER%f%K{$bg}"
+      elif ((started)); then
+        REPLY+=$sep
+      fi
+    fi
+    REPLY+=${sections[$item]}
+    previous=$bg
+    started=1
+  done
+  if [[ -n $previous && $side == left ]]; then
+    REPLY+="%k%F{$previous}$YAMATO_LEFT_DIVIDER%f"
+  elif [[ -n $previous ]]; then
+    REPLY+='%k'
+  fi
+  [[ -o promptpercent ]] || _yamato_plain "$REPLY"
+}
+
+typeset -g _yamato_display _yamato_layout_key='' _yamato_layout_next=''
+typeset -gi _yamato_columns=0
+
+_yamato_layout() {
+  local -A sections bgs
+  local -a tools
+  local REPLY left right input
+  local -i width=$((COLUMNS > 1 ? COLUMNS - 1 : 1)) left_width right_width
+  local expand='' name
+  [[ ! -o promptpercent ]] || expand=1
+  _yamato_columns=$COLUMNS
+  # Empty Enter repeats the same inputs, so reuse the last prompt for them.
+  local key=$1$'\1'$COLUMNS$'\1'$_yamato_status$'\1'$options[promptpercent]
+  key+=$options[promptbang]$options[promptsubst]$'\1'${(%):-%~}$'\1'${VIRTUAL_ENV-}
+  key+=$'\1'$_yamato_value[directory]$'\1'$_yamato_value[tools]
+  for name in ${(ko)parameters[(I)YAMATO_*]}; do
+    key+=$'\1'$name=${(Pkvj:\2:)name}
+  done
+  if [[ $key == "$_yamato_layout_key" ]]; then
+    _yamato_next=$_yamato_layout_next
+    return
+  fi
+  _yamato_sections "$1"
+  _yamato_join left "${YAMATO_LEFT[@]}"
+  left=$REPLY
+  REPLY=$left
+  [[ -z $expand ]] || _yamato_plain "$left" 1
+  left_width=${(m)#REPLY}
+  _yamato_join right "${YAMATO_RIGHT[@]}"
+  right=$REPLY
+  REPLY=$right
+  [[ -z $expand ]] || _yamato_plain "$right" 1
+  right_width=${(m)#REPLY}
+  _yamato_join left "${YAMATO_INPUT[@]}"
+  input="$REPLY "
+  # ZLE's RPROMPT belongs to the input line. Pad the header in terminal
+  # cells instead, dropping the right side before shortening the path.
+  if ((left_width + right_width + 1 <= width)) && [[ -n $right ]]; then
+    left+="${(l:width - left_width - right_width:)}$right"
+  elif ((left_width > width)); then
+    if [[ -n $expand ]]; then
+      left="%${width}<<$left%<<"
+    else
+      left=${(ml:$width:)left}
+    fi
+  fi
+  REPLY=$input
+  [[ -z $left ]] || REPLY=$left$'\n'$input
+  [[ ! -o promptbang ]] || REPLY=${REPLY//\!/!!}
+  _yamato_display=$REPLY
+  # With prompt_subst, only a fixed parameter reference enters the prompt
+  # parser. Its value (including $(), backticks, etc.) is never re-evaluated.
+  [[ ! -o promptsubst ]] || REPLY='${_yamato_display}'
+  [[ ! -o promptpercent ]] || REPLY="%{%}$REPLY"
+  _yamato_next=$REPLY
+  _yamato_layout_key=$key
+  _yamato_layout_next=$REPLY
 }
 
 zle -N _yamato_receive

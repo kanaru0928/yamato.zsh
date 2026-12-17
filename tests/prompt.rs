@@ -397,6 +397,18 @@ fn arrow_shows_last_command_status() {
 }
 
 #[test]
+fn format_changes_apply_to_next_prompt() {
+    let mut p = Prompt::start(100, 5000, None, "");
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.send("\r");
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.send("YAMATO_ARROW_FORMAT='A>'\r");
+    p.expect("dummy:1 A> ");
+    p.send("YAMATO_INPUT=(arrow)\r");
+    assert!(!p.expect("A> ").contains("dummy:"));
+}
+
+#[test]
 fn precmd_added_after_startup() {
     let mut p = Prompt::start(
         300,

@@ -4,8 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace]
-members = ["crates/yamato-core"]
-default-members = [".", "crates/yamato-core"]
+members = ["crates/yamato-core", "crates/xtask"]
+default-members = [".", "crates/yamato-core", "crates/xtask"]
 
 [dependencies]
 yamato-core = { path = "crates/yamato-core" }

@@ -182,6 +182,38 @@ Git やバージョン確認コマンドは、現在のディレクトリで、`
 [Git の設定](https://git-scm.com/docs/git#_security) や [rustup のツールチェーン指定](https://rust-lang.github.io/rustup/overrides.html) などによって別のプログラムが起動する可能性があります。
 信頼できない作業ツリーを扱う場合は、移動前に `YAMATO_LEFT=(dir)`、`YAMATO_RIGHT=()`、`YAMATO_INPUT=(arrow)` を設定すると、Git とツールチェーンのコマンドを実行せずに使えます。
 
+## プラグインの生成
+
+`yamato.plugin.zsh` は `plugin/*.zsh` から生成するので、直接は編集しません。
+`plugin/*.zsh` を変更したら、次のコマンドで作り直してコミットします。
+
+```sh
+cargo xtask build-plugin
+```
+
+`cargo xtask` は、生成用の crate `crates/xtask` を実行する別名です（`.cargo/config.toml`）。
+`cargo xtask build-plugin --check` と `cargo test` は、`yamato.plugin.zsh` が最新でなければ失敗します。
+
+読み込み時に実行する処理は、入口の `plugin/yamato.zsh` にだけ置きます。
+ほかのファイルはモジュールで、`plugin/yamato.zsh` の `# @modules` の位置に差し込みます。
+モジュールには関数の定義と、そのモジュールが持つ状態の `typeset -g` だけを書きます。
+並べる順番に意味はなく、ファイルを足すと自動で取り込みます。
+
+| ファイル | 内容 |
+| --- | --- |
+| `plugin/yamato.zsh` | 入口: 読み込みの確認、設定の既定値、フックの登録 |
+| `plugin/format.zsh` | 書式の展開 |
+| `plugin/items.zsh` | 表示項目の値づくり |
+| `plugin/join.zsh` | 項目の連結と Powerline |
+| `plugin/layout.zsh` | 左右の配置と幅、プロンプトの使い回し |
+| `plugin/hooks.zsh` | precmd などのフックと再描画 |
+| `plugin/backend.zsh` | バックエンドとの通信 |
+| `plugin/install.zsh` | バックエンドの取得と起動 |
+
+`# @inline` を付けた関数は、生成時に呼び出し箇所へ中身を展開し、関数呼び出しの時間を省きます。
+この関数は引数を取らず、呼び出し元の変数を読み書きします。
+`local`、`return`、位置パラメータは使えません。
+
 ## テストとベンチマーク
 
 `cargo test` は共通コアの単体テストと、対話 zsh の PTY テストを実行します。

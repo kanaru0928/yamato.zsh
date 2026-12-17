@@ -1,0 +1,67 @@
+_yamato_sections() {
+  local -a fields
+  local field flags='' head='' lock='' dir name var format_var bg_var mark=$'\2'
+  local format value
+  local -a values
+  local -i depth=$YAMATO_DIR_DEPTH ahead=0 behind=0
+  ((depth >= 0)) || depth=0
+  local spec="%${depth}~"
+  dir=${(%)spec}
+  if [[ $1 == cached ]]; then
+    fields=("${(@ps:\t:)_yamato_value[directory]}")
+    for field in "${fields[@]}"; do
+      case $field in
+        head=*) head=${field#head=} ;;
+        dir=*) ((YAMATO_DIR_REPO)) && dir=${field#dir=} ;;
+        lock) lock=1 ;;
+        ahead) ahead=1 ;;
+        behind) behind=1 ;;
+        ?*) flags+=${YAMATO_GIT_SYMBOLS[$field]} ;;
+      esac
+    done
+    if ((ahead && behind)); then
+      flags=$YAMATO_GIT_SYMBOLS[diverged]$flags
+    elif ((ahead)); then
+      flags=$YAMATO_GIT_SYMBOLS[ahead]$flags
+    elif ((behind)); then
+      flags=$YAMATO_GIT_SYMBOLS[behind]$flags
+    fi
+    if [[ -n $head ]]; then
+      local git_status=''
+      if [[ -n $flags ]]; then
+        format=$YAMATO_GIT_STATUS_FORMAT values=(flags=$flags)
+        _yamato_format
+        git_status=$REPLY
+      fi
+      # The status is a prompt string, so insert it after the values are escaped.
+      _yamato_add git "$YAMATO_GIT_BG" "${YAMATO_GIT_FORMAT//\$status/$mark}" branch=$head
+      sections[git]=${sections[git]//$mark/$git_status}
+    fi
+    for field in "${(@ps:\t:)_yamato_value[tools]}"; do
+      [[ $field == *=* ]] || continue
+      name=${field%%=*}
+      format_var=YAMATO_TOOL_FORMAT bg_var=YAMATO_TOOL_BG
+      if [[ $name != *[^[:alnum:]_]* ]]; then
+        var=YAMATO_${(U)name}
+        ((! ${+parameters[${var}_FORMAT]})) || format_var=${var}_FORMAT
+        ((! ${+parameters[${var}_BG]})) || bg_var=${var}_BG
+      fi
+      _yamato_add $name "${(P)bg_var}" "${(P)format_var}" name=$name version=${field#*=}
+      tools+=($name)
+    done
+  fi
+  if ((lock)); then
+    format=$YAMATO_DIR_LOCK_FORMAT values=()
+    _yamato_format
+    lock=$REPLY
+  fi
+  _yamato_add dir "$YAMATO_DIR_BG" "${YAMATO_DIR_FORMAT//\$lock/$mark}" path=$dir
+  sections[dir]=${sections[dir]//$mark/$lock}
+  if ((_yamato_status)); then
+    _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_ERROR_FORMAT"
+  else
+    _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_FORMAT"
+  fi
+  [[ -z ${VIRTUAL_ENV-} ]] || _yamato_add venv "$YAMATO_VENV_BG" "$YAMATO_VENV_FORMAT" name=${VIRTUAL_ENV:t}
+  return 0
+}

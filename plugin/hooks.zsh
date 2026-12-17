@@ -1,0 +1,129 @@
+typeset -g _yamato_segment _yamato_base_prompt
+typeset -g _yamato_env _yamato_items _yamato_current_env _yamato_current_items
+typeset -ga _yamato_env_names=(
+  PATH HOME VIRTUAL_ENV RUSTUP_TOOLCHAIN PYENV_VERSION JAVA_HOME GOTOOLCHAIN
+  GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+)
+typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
+typeset -gi _yamato_prompt_checked=0 _yamato_suppress_value=0 _yamato_status=0
+
+_yamato_render() {
+  ((_yamato_suppress_value)) && return 0
+  [[ $PROMPT == *"$_yamato_segment"* ]] || return 0
+  local _yamato_next previous=$_yamato_display
+  _yamato_layout "${2:-cached}"
+  [[ $previous != "$_yamato_display" || $_yamato_next != "$_yamato_segment" ]] || return 0
+  PROMPT=${PROMPT/"$_yamato_segment"/"$_yamato_next"}
+  _yamato_segment=$_yamato_next
+  if [[ $1 == redraw ]]; then
+    zle reset-prompt
+  fi
+}
+
+_yamato_resize() {
+  [[ $CONTEXT == start ]] && ((COLUMNS != _yamato_columns)) || return 0
+  emulate -L zsh
+  _yamato_same_context && _yamato_render redraw
+  return 0
+}
+
+_yamato_preexec() {
+  ((++_yamato_command))
+  _yamato_expires=()
+}
+
+# Each field is nonempty. A bare name unsets an inherited variable, while
+# NAME= sets an empty value. A second NUL terminates the complete request.
+_yamato_same_context() {
+  local key
+  _yamato_current_items="${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}"
+  _yamato_current_env=$PWD$'\0'
+  for key in "${_yamato_env_names[@]}"; do
+    _yamato_current_env+=$key
+    ((! ${+parameters[$key]})) || _yamato_current_env+="=${(P)key}"
+    _yamato_current_env+=$'\0'
+  done
+  [[ $_yamato_env == "$_yamato_current_env" && $_yamato_items == "$_yamato_current_items" ]]
+}
+
+_yamato_precmd() {
+  # zsh passes each precmd hook the status of the last command.
+  _yamato_status=$?
+  emulate -L zsh
+  _yamato_new_prompt=1
+  _yamato_prompt_checked=0
+  _yamato_suppress_value=0
+  local _yamato_next mode=local
+  # With no intervening hook, build the complete prompt just once.
+  if [[ ${precmd_functions[-2]} == _yamato_precmd &&
+    ${precmd_functions[-1]} == _yamato_finish_precmd ]]; then
+    _yamato_prompt_checked=1
+    if _yamato_same_context; then
+      mode=cached
+    fi
+  fi
+  _yamato_layout "$mode"
+  _yamato_segment=$_yamato_next
+  PROMPT=$_yamato_segment
+  _yamato_base_prompt=$PROMPT
+}
+
+_yamato_finish_precmd() {
+  emulate -L zsh
+  ((! _yamato_prompt_checked)) || return 0
+  [[ ${precmd_functions[-1]} == _yamato_finish_precmd ]] || return 0
+  _yamato_prompt_checked=1
+  if [[ ! -o promptpercent && $PROMPT != "$_yamato_base_prompt" ]]; then
+    _yamato_suppress_value=1
+    return 0
+  fi
+  _yamato_suppress_value=0
+  # ZLE paints before line-init. Only show a cached value once the last
+  # hook has had a chance to change the environment.
+  if _yamato_same_context; then
+    _yamato_render
+  else
+    _yamato_render initial local
+  fi
+}
+
+_yamato_line_init() {
+  emulate -L zsh
+  # Sample once per primary prompt, after all precmd hooks have run.
+  [[ $CONTEXT == start ]] && ((_yamato_new_prompt)) || return 0
+  _yamato_new_prompt=0
+  if ((! _yamato_prompt_checked)); then
+    if [[ ! -o promptpercent && $PROMPT != "$_yamato_base_prompt" ]]; then
+      _yamato_suppress_value=1
+    else
+      _yamato_suppress_value=0
+    fi
+  fi
+  # zsh snapshots the hook list. Move only our final check for next time.
+  if [[ ${precmd_functions[-1]} != _yamato_finish_precmd ]]; then
+    add-zsh-hook -d precmd _yamato_finish_precmd
+    add-zsh-hook precmd _yamato_finish_precmd
+  fi
+  if ! _yamato_same_context; then
+    _yamato_env=$_yamato_current_env
+    _yamato_items=$_yamato_current_items
+    ((++_yamato_context))
+    _yamato_value=()
+    _yamato_expires=()
+    _yamato_render redraw
+  elif ((! _yamato_prompt_checked)); then
+    _yamato_render redraw
+  fi
+
+  local source
+  for source in directory tools; do
+    if ((EPOCHREALTIME * 1000 < ${_yamato_expires[$source]:-0})); then
+      _yamato_state[$source]=final
+    elif [[ -n ${_yamato_value[$source]} ]]; then
+      _yamato_state[$source]=stale
+    else
+      _yamato_state[$source]=empty
+    fi
+  done
+  _yamato_send
+}
