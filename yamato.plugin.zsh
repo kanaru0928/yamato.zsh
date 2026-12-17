@@ -20,14 +20,12 @@ typeset -g YAMATO_ARROW_ERROR_FORMAT=${YAMATO_ARROW_ERROR_FORMAT-'%B%F{red}❯%f
 typeset -g YAMATO_SEPARATOR=${YAMATO_SEPARATOR-' '}
 typeset -g YAMATO_LEFT_DIVIDER=${YAMATO_LEFT_DIVIDER-''}
 typeset -g YAMATO_RIGHT_DIVIDER=${YAMATO_RIGHT_DIVIDER-''}
-((${+YAMATO_GIT_SYMBOLS})) || typeset -gA YAMATO_GIT_SYMBOLS
-() {
-  local key value
-  for key value in ahead '⇡' behind '⇣' diverged '⇕' stash '$' conflict '=' \
-    deleted '✘' renamed '»' modified '!' staged '+' untracked '?'; do
-    ((${+YAMATO_GIT_SYMBOLS[$key]})) || YAMATO_GIT_SYMBOLS[$key]=$value
-  done
-}
+# Keys set before loading take precedence over the defaults.
+typeset -gA YAMATO_GIT_SYMBOLS=(
+  ahead '⇡' behind '⇣' diverged '⇕' stash '$' conflict '='
+  deleted '✘' renamed '»' modified '!' staged '+' untracked '?'
+  ${YAMATO_GIT_SYMBOLS+"${(@kv)YAMATO_GIT_SYMBOLS}"}
+)
 typeset -gA _yamato_state _yamato_value _yamato_expires
 typeset -g _yamato_display _yamato_segment _yamato_base_prompt
 typeset -g _yamato_env _yamato_items _yamato_current_env _yamato_current_items
@@ -46,30 +44,6 @@ typeset -g _yamato_dir=${${(%):-%x}:A:h} _yamato_bin=''
 # Text attributes and %{...%} take no cells in the terminal.
 typeset -g _yamato_zero='%([BSUbfksu]|([FK]|){*}|\{*%\})'
 
-# Expand a format once. Values are escaped, so they are never parsed as
-# prompt sequences, and their text never matches a later $name.
-_yamato_format() {
-  setopt localoptions extendedglob
-  local format=$1 value
-  local -A values
-  shift
-  for value in "$@"; do
-    values[${value%%=*}]=${${(V)value#*=}//\%/%%}
-  done
-  REPLY=''
-  while [[ $format == *\$* ]]; do
-    REPLY+=${format%%\$*}
-    format=${format#*\$}
-    if [[ $format == (#b)([a-z]##)(*) ]] && ((${+values[$match[1]]})); then
-      REPLY+=$values[$match[1]]
-      format=$match[2]
-    else
-      REPLY+='$'
-    fi
-  done
-  REPLY+=$format
-}
-
 # Visible text of a prompt string. Pass expand to also apply escapes such
 # as %n, which only run with prompt_percent.
 _yamato_plain() {
@@ -79,10 +53,17 @@ _yamato_plain() {
   REPLY=${text//$'\1'/%}
 }
 
+# Expand a format and store it as the item KEY, unless KEY is empty.
+# Values are escaped, and their $ is hidden until the end, so a value is
+# never parsed as a prompt sequence and never matches a later $name.
 _yamato_add() {
-  local key=$1 bg=$2
-  shift 2
-  _yamato_format "$@"
+  local key=$1 bg=$2 format=$3 value
+  shift 3
+  for value in "$@"; do
+    format=${format//\$${value%%=*}/${${${(V)value#*=}//\%/%%}//\$/$'\3'}}
+  done
+  REPLY=${format//$'\3'/\$}
+  [[ -n $key ]] || return 0
   sections[$key]=$REPLY
   [[ ! -o promptpercent ]] || bgs[$key]=$bg
 }
@@ -116,7 +97,7 @@ _yamato_sections() {
     if [[ -n $head ]]; then
       local git_status=''
       if [[ -n $flags ]]; then
-        _yamato_format "$YAMATO_GIT_STATUS_FORMAT" flags=$flags
+        _yamato_add '' '' "$YAMATO_GIT_STATUS_FORMAT" flags=$flags
         git_status=$REPLY
       fi
       # The status is a prompt string, so insert it after the values are escaped.
@@ -137,7 +118,7 @@ _yamato_sections() {
     done
   fi
   if ((lock)); then
-    _yamato_format "$YAMATO_DIR_LOCK_FORMAT"
+    _yamato_add '' '' "$YAMATO_DIR_LOCK_FORMAT"
     lock=$REPLY
   fi
   _yamato_add dir "$YAMATO_DIR_BG" "${YAMATO_DIR_FORMAT//\$lock/$mark}" path=$dir
