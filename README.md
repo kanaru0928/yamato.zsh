@@ -48,15 +48,32 @@ echo 'source ~/.yamato/yamato.plugin.zsh' >> ~/.zshrc
 ### zcompile
 
 `yamato.plugin.zsh` を `zcompile` しておくと、読み込みが速くなります。
-次のコマンドで、同じディレクトリに `yamato.plugin.zsh.zwc` を作ります。
-パスはインストール先に合わせてください。
+`zcompile` は、同じディレクトリに `yamato.plugin.zsh.zwc` を作ります。
+sheldon と oh-my-zsh には、プラグインを `zcompile` する機能がありません。
+
+手動で入れた場合と oh-my-zsh の場合は、インストール先のファイルを指定して実行します。
 
 ```zsh
 zcompile ~/.yamato/yamato.plugin.zsh
+zcompile "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/yamato/yamato.plugin.zsh"
+```
+
+sheldon では、`.zwc` が古いか無いときに `zcompile` するテンプレートを読み込みの前に適用します。
+
+```toml
+[templates]
+zcompile = """
+{% for file in files %}[[ "{{ file }}.zwc" -nt "{{ file }}" ]] || zcompile "{{ file }}"
+{% endfor %}"""
+
+[plugins.yamato]
+github = "kanaru0928/yamato.zsh"
+apply = ["zcompile", "source"]
 ```
 
 zsh は、`.zwc` が元のファイルより新しく、読み込む zsh と同じ版で作られている場合だけ `.zwc` を読みます。
 それ以外の場合は元のファイルを読むので、プラグインや zsh を更新したら、もう一度 `zcompile` を実行してください。
+sheldon のテンプレートを使う場合は、次の起動時に作り直されます。
 `.zwc` より古い更新日時のまま元のファイルを置き換えると、中身が違っても `.zwc` が読まれます。
 その場合は `.zwc` を削除するか作り直してください。
 
