@@ -2,6 +2,7 @@
 
 不具合の報告や機能の提案は、Issue のテンプレートに沿って書いてください。
 プロンプトの表示と取得の設計方針は [PROMPT_DESIGN.md](PROMPT_DESIGN.md) にあります。
+新機能の実装先を決めるときは、[zsh と Rust の役割](PROMPT_DESIGN.md#zsh-と-rust-の役割) を参照してください。
 作業の進め方とコミットの規約は [AGENTS.md](AGENTS.md) にあります。
 
 ## 開発中のバージョンを試す
