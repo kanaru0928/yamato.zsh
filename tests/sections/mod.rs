@@ -302,6 +302,8 @@ YAMATO_GIT_FORMAT=' $branch$status '
 YAMATO_GIT_BG=green
 YAMATO_NODE_FORMAT=' N $version '
 YAMATO_TOOL_BG=yellow
+YAMATO_FILL='─'
+YAMATO_FILL_FORMAT=' %F{8}$fill%f '
 mkdir "$ZDOTDIR/東京"
 cd "$ZDOTDIR/東京"
 git init -q -b main
@@ -317,7 +319,7 @@ PATH="$ZDOTDIR/bin:$PATH"
     let right = "\u{e0b2} N 20.1.2 ";
     // 東京 takes four cells.
     let pad = 79 - (left.chars().count() + 2) - right.chars().count();
-    let expected = format!("{left}{}{right}", " ".repeat(pad));
+    let expected = format!("{left} {} {right}", "─".repeat(pad - 2));
     loop {
         let header = visible(&p.expect(&format!("\r\n{ARROW}")));
         // Git and the tools arrive separately.
