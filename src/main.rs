@@ -5,9 +5,14 @@ use yamato_core::{Cache, config, directory, tools};
 
 fn main() -> io::Result<()> {
     // The plugin passes where it sources the configuration script from. The
-    // script is refreshed in the background and applies from the next shell.
+    // script is refreshed in the background, and the plugin applies a new one
+    // from its next prompt.
     if let (Some(output), Some(home)) = (env::args_os().nth(1), env::var_os("HOME")) {
-        thread::spawn(move || config::sync(&PathBuf::from(home), &PathBuf::from(output)));
+        thread::spawn(move || {
+            if config::sync(&PathBuf::from(home), &PathBuf::from(output)).unwrap_or(false) {
+                let _ = protocol::send("config");
+            }
+        });
     }
     protocol::start()?;
     let mut directory = Cache::new(Duration::from_secs(5));
