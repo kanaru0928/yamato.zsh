@@ -5,3 +5,7 @@ edition = "2024"
 
 [dependencies]
 rustix = { version = "1", features = ["fs", "process"] }
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+
+[dev-dependencies]
+tempfile = "3"

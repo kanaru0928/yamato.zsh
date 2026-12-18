@@ -1,9 +1,14 @@
 mod protocol;
 
-use std::{io, thread, time::Duration};
-use yamato_core::{Cache, directory, tools};
+use std::{env, io, path::PathBuf, thread, time::Duration};
+use yamato_core::{Cache, config, directory, tools};
 
 fn main() -> io::Result<()> {
+    // The plugin passes where it sources the configuration script from. The
+    // script is refreshed in the background and applies from the next shell.
+    if let (Some(output), Some(home)) = (env::args_os().nth(1), env::var_os("HOME")) {
+        thread::spawn(move || config::sync(&PathBuf::from(home), &PathBuf::from(output)));
+    }
     protocol::start()?;
     let mut directory = Cache::new(Duration::from_secs(5));
     let mut tools: Cache<Vec<tools::Version>> = Cache::new(Duration::from_secs(30));

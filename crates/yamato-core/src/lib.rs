@@ -1,6 +1,7 @@
 //! Session-local data sources. Prompt formatting and transport live outside this crate.
 mod cache;
 mod catalog;
+pub mod config;
 pub mod directory;
 pub mod git;
 mod probe;

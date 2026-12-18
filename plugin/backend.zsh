@@ -97,7 +97,7 @@ _yamato_receive() {
 _yamato_connect() {
   local REPLY
   _yamato_bin=$1
-  zpty -b _yamato 'exec "$_yamato_bin" 2>/dev/null' 2>/dev/null || return 0
+  zpty -b _yamato 'exec "$_yamato_bin" "$_yamato_config" 2>/dev/null' 2>/dev/null || return 0
   _yamato_fd=$REPLY
   if ! zle -F -w $_yamato_fd _yamato_receive; then
     zpty -d _yamato
