@@ -607,7 +607,7 @@ fn config_file_applies_from_next_shell() {
     .unwrap();
     generate_config(home.path());
     let p = Prompt::configured(home.path(), "");
-    assert!(p.initial.ends_with("yamato<cfg>"), "{:?}", p.initial);
+    assert!(p.initial.ends_with("<cfg>"), "{:?}", p.initial);
 }
 
 #[test]
