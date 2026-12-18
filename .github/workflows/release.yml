@@ -12,7 +12,7 @@ on:
       - "**.zsh"
   workflow_dispatch:
 
-# Runs one release at a time. A release in progress is not cancelled, since it may have pushed to main.
+# A release in progress may have pushed to main.
 concurrency:
   group: release
   cancel-in-progress: false
