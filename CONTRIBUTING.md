@@ -1,0 +1,87 @@
+# 開発に参加する
+
+不具合の報告や機能の提案は、Issue のテンプレートに沿って書いてください。
+プロンプトの表示と取得の設計方針は [PROMPT_DESIGN.md](PROMPT_DESIGN.md) にあります。
+作業の進め方とコミットの規約は [AGENTS.md](AGENTS.md) にあります。
+
+## 開発中のバージョンを試す
+
+リポジトリのルートで次のコマンドを実行します。
+起動した zsh でプラグインを読み込むと、そのセッションの `PROMPT` が切り替わります。
+
+```zsh
+cargo build --release
+zsh -f
+YAMATO_BIN=$PWD/target/release/yamato
+source ./yamato.plugin.zsh
+```
+
+プラグインとバックエンドは同じバージョンを使ってください。
+
+## プラグインの生成
+
+`yamato.plugin.zsh` は `plugin/*.zsh` から生成するので、直接は編集しません。
+`plugin/*.zsh` を変更したら、次のコマンドで作り直してコミットします。
+
+```sh
+cargo xtask build-plugin
+```
+
+`cargo xtask` は、生成用の crate `crates/xtask` を実行する別名です（`.cargo/config.toml`）。
+`cargo xtask build-plugin --check` と `cargo test` は、`yamato.plugin.zsh` が最新でなければ失敗します。
+
+読み込み時に実行する処理はエントリポイントの `plugin/yamato.zsh` にだけ置きます。
+ほかのファイルはモジュールで、`plugin/yamato.zsh` の `# @modules` の位置に差し込みます。
+モジュールには関数の定義と、そのモジュールが持つ状態の `typeset -g` だけを書きます。
+並べる順番に意味はなく、ファイルを足すと自動で取り込みます。
+
+| ファイル | 内容 |
+| --- | --- |
+| `plugin/yamato.zsh` | エントリポイント: 読み込みの確認、フックの登録 |
+| `plugin/config.zsh` | 設定ファイルの適用と既定値 |
+| `plugin/format.zsh` | 書式の展開 |
+| `plugin/items.zsh` | 表示項目の値づくり |
+| `plugin/join.zsh` | 項目の連結と Powerline |
+| `plugin/layout.zsh` | 左右の配置と幅、プロンプトの使い回し |
+| `plugin/hooks.zsh` | precmd などのフックと再描画 |
+| `plugin/backend.zsh` | バックエンドとの通信 |
+| `plugin/install.zsh` | バックエンドの取得と起動 |
+
+`# @inline` を付けた関数は生成時に呼び出し箇所へ中身を展開し、関数呼び出しの時間を省きます。
+この関数は引数を取らず、呼び出し元の変数を読み書きします。
+`local`、`return`、位置パラメータは使えません。
+
+## テストとベンチマーク
+
+`cargo test` は共通コアの単体テストと、対話 zsh の PTY テストを実行します。
+ベンチマークは Git と rustc が使えるこのリポジトリ内で、ほかのテストと分けて実行します。
+
+```sh
+cargo test
+cargo test --release --test prompt benchmark_prompt -- --ignored --nocapture
+```
+
+80 桁の PTY で zsh を 30 回起動し、各回の初回表示、最初のキーのエコー、Git と Rust がそろうまでの時間、空 Enter 100 回の合計時間を測ります。
+
+設定ファイルによる起動時間の変化は、次のコマンドで測ります。
+
+```sh
+cargo test --release --test prompt benchmark_config -- --ignored --nocapture
+```
+
+設定ファイルがない場合と、変換済みの設定ファイルがある場合で、それぞれ zsh を 30 回起動して初回表示までの時間を比べます。
+
+## リリース
+
+`main` にマージしたコミットが Rust のコードや Cargo の設定、zsh スクリプトを変更していると、Release workflow が自動で実行されます。
+GitHub の Actions 画面から `main` で手動実行することもできます。
+
+1. 前回のタグ以降のコミットから、[git-cliff](https://git-cliff.org/) が次のバージョンを決めます。
+   `feat` はマイナー、破壊的変更はメジャー、それ以外はパッチを上げます。
+   ただしメジャーバージョンが 0 の間は、破壊的変更でもマイナーを上げます（[`cliff.toml`](cliff.toml)）。
+2. 各プラットフォームのバックエンドをビルドします。
+3. バックエンドの SHA-256 で [`assets.zsh`](assets.zsh) を更新し、`main` にコミットします。
+4. そのコミットにタグを付けて Release を作り、バックエンドを添付します。
+
+タグのコミットにはそのタグで配布するバックエンドの SHA-256 が入ります。
+実行中に `main` が進んだ場合は、ステップ 3 の push が失敗し、リリースしません。
