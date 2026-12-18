@@ -306,7 +306,7 @@ fn instant_prompt_paints_before_startup_files_finish() {
     // so the value may also arrive after the first paint.
     p.expect(&format!("dummy:1 {ARROW}"));
     p.snapshot("1,1,final,1,2,ec");
-    p.send("\x15zsh -ic 'print -r -- nested-''ok'\r");
+    p.send("\x15zsh -dic 'print -r -- nested-''ok'\r");
     p.expect("nested-ok\r\n");
 }
 
