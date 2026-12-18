@@ -3,9 +3,30 @@
 use crate::{Context, Sources, git};
 use rustix::fs::{Access, access};
 use std::{
+    ffi::OsString,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+
+/// PATH is left out so a reading survives startup files that prepend another git.
+const ENVIRONMENT: [&str; 4] = ["HOME", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Key {
+    cwd: PathBuf,
+    environment: [Option<Option<OsString>>; 4],
+    directory: bool,
+    git: bool,
+}
+
+pub fn key(context: &Context, sources: &Sources) -> Key {
+    Key {
+        cwd: context.cwd.clone(),
+        environment: ENVIRONMENT.map(|name| context.environment.get(name).cloned()),
+        directory: sources.directory,
+        git: sources.git,
+    }
+}
 
 #[derive(Debug, Default)]
 pub struct Directory {
@@ -48,4 +69,53 @@ pub fn fetch(context: &Context, sources: &Sources, previous: Option<&Directory>)
         value.status.clone_from(&old.status);
     }
     value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Cache, Generation};
+    use std::collections::BTreeMap;
+
+    fn context(cwd: &str, vars: &[(&str, &str)]) -> Context {
+        Context {
+            cwd: cwd.into(),
+            environment: vars
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), Some(OsString::from(v))))
+                .collect::<BTreeMap<_, _>>(),
+        }
+    }
+
+    #[test]
+    fn reading_is_reused_when_only_path_changes() {
+        let sources = Sources {
+            directory: true,
+            git: true,
+            tools: Vec::new(),
+        };
+        let generation = |context: &Context| Generation {
+            context: key(context, &sources),
+            command: 0,
+        };
+        let before = context("/repo", &[("PATH", "/usr/bin"), ("HOME", "/home")]);
+        let after = context("/repo", &[("PATH", "/opt/bin:/usr/bin"), ("HOME", "/home")]);
+        let mut cache = Cache::new(Duration::from_secs(10));
+        cache.resolve(generation(&before), |_| 1);
+        assert_eq!(*cache.resolve(generation(&after), |_| panic!()).0, 1);
+
+        for other in [
+            context("/other", &[("PATH", "/usr/bin"), ("HOME", "/home")]),
+            context("/repo", &[("PATH", "/usr/bin"), ("HOME", "/other")]),
+            context(
+                "/repo",
+                &[("PATH", "/usr/bin"), ("HOME", "/home"), ("GIT_DIR", "/g")],
+            ),
+        ] {
+            assert_ne!(generation(&other), generation(&before));
+        }
+        let mut unset = before;
+        unset.environment.insert("GIT_DIR".to_owned(), None);
+        assert_ne!(generation(&unset), generation(&after));
+    }
 }

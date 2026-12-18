@@ -18,7 +18,9 @@ zsh プラグインは最初にディレクトリと矢印を表示して入力�
   空 Enter では期限切れの項目だけを再取得し、実コマンドの終了後は両方を再検証します。
   同じ文脈で再取得に失敗した項目は前の値を使えます。
   期限切れの値を表示する前に最大 10ms だけ再検証の結果を待ち、間に合えば新しい値で表示します。
-- `PWD`、`PATH`、`HOME`、`VIRTUAL_ENV`、`RUSTUP_TOOLCHAIN`、`PYENV_VERSION`、`JAVA_HOME`、`GOTOOLCHAIN`、`GIT_DIR`、`GIT_WORK_TREE`、`GIT_INDEX_FILE` または表示項目が変わると、前の文脈の結果を破棄します。
+- `PWD`、`PATH`、`HOME`、`VIRTUAL_ENV`、`RUSTUP_TOOLCHAIN`、`PYENV_VERSION`、`JAVA_HOME`、`GOTOOLCHAIN`、`GIT_DIR`、`GIT_WORK_TREE`、`GIT_INDEX_FILE` または表示項目が変わると、前の文脈のツールチェーンの結果を破棄します。
+  ディレクトリと Git の結果は、`PWD`、`HOME`、`GIT_DIR`、`GIT_WORK_TREE`、`GIT_INDEX_FILE` または `dir` と `git` の表示項目が変わったときだけ破棄します。
+  `PATH` だけが変わった場合は、使う `git` が変わっても有効期間内の結果を使い回します。
   それ以外の環境変数はバックエンド起動時の値を引き継ぎます。
 - 送信中の要求は 1 件に限り、待機中は最新の文脈と実コマンドの世代だけを保持します。
   切断後は自動再接続せず、ローカルの項目と同じ文脈の表示値を使って入力を続けられます。
