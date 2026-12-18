@@ -60,6 +60,8 @@ _yamato_layout() {
   fi
   REPLY=$input
   [[ -z $left ]] || REPLY=$left$'\n'$input
+  # A blank line keeps prompts apart, even after repeated empty Enter.
+  ((! YAMATO_ADD_NEWLINE)) || REPLY=$'\n'$REPLY
   [[ ! -o promptbang ]] || REPLY=${REPLY//\!/!!}
   _yamato_display=$REPLY
   # With prompt_subst, only a fixed parameter reference enters the prompt

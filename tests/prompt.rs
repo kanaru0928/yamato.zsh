@@ -345,14 +345,15 @@ fn precmd_decoration_survives_refresh() {
         None,
         "\n_mark() { PROMPT=\"[M]${PROMPT}[R]\" }\nadd-zsh-hook precmd _mark\n",
     );
-    let decorated = format!("[M]dummy:1 {ARROW}[R]");
+    // The blank line at the start of yamato's prompt follows the prefix.
+    let decorated = format!("[M]\r\ndummy:1 {ARROW}[R]");
     p.expect(&decorated);
     p.send("\r");
     assert!(!p.expect(&decorated).contains(ARROW));
     assert!(!p.snapshot("1,1,final,1,0,").contains(ARROW));
     p.send(":\r");
     assert!(!p.expect(&decorated).contains(ARROW));
-    p.expect(&format!("[M]dummy:2 {ARROW}[R]"));
+    p.expect(&format!("[M]\r\ndummy:2 {ARROW}[R]"));
     p.snapshot("2,1,final,2,0,");
 }
 
@@ -442,8 +443,8 @@ fn precmd_added_after_startup() {
     );
     p.expect(&format!("dummy:1 {ARROW}"));
     p.send("add-zsh-hook precmd _later\r");
-    assert!(!p.expect(&format!("[M]{ARROW}")).contains("dummy:"));
-    let decorated = format!("[M]dummy:2 {ARROW}");
+    assert!(!p.expect(&format!("[M]\r\n{ARROW}")).contains("dummy:"));
+    let decorated = format!("[M]\r\ndummy:2 {ARROW}");
     p.expect(&decorated);
     p.send("\r");
     assert!(!p.expect(&decorated).contains(ARROW));
