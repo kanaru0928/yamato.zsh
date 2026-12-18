@@ -328,7 +328,8 @@ cargo test --release --test prompt benchmark_config -- --ignored --nocapture
 
 ## リリース
 
-GitHub の Actions 画面から Release workflow を `main` で実行します。
+`main` にマージしたコミットが Rust のコードや Cargo の設定、zsh スクリプトを変更していると、Release workflow が自動で実行されます。
+GitHub の Actions 画面から `main` で手動実行することもできます。
 
 1. 前回のタグ以降のコミットから、[git-cliff](https://git-cliff.org/) が次の版を決めます。
    `feat` はマイナー、破壊的変更はメジャー、それ以外はパッチを上げます。

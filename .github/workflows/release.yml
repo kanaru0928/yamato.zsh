@@ -1,7 +1,21 @@
 name: Release
 
 on:
+  # Pushes by the workflow itself use GITHUB_TOKEN and do not trigger it again.
+  push:
+    branches: [main]
+    paths:
+      - "**.rs"
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - .cargo/**
+      - "**.zsh"
   workflow_dispatch:
+
+# A release in progress may have pushed to main.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
