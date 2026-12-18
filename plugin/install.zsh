@@ -26,6 +26,7 @@ _yamato_locate() {
       REPLY=$file
       return 0
     fi
+    [[ $1 != found ]] || return 1
     _yamato_bin=$file
     exec {fd}< <(zsh -f $_yamato_dir/install.zsh \
       https://github.com/kanaru0928/yamato.zsh/releases/download/$fields[3]/yamato-$os-$CPUTYPE \
@@ -43,7 +44,8 @@ _yamato_start() {
   local REPLY
   add-zle-hook-widget -d line-init _yamato_start
   zle -R
-  zmodload zsh/zpty zsh/system zsh/datetime 2>/dev/null || return 0
+  ((_yamato_fd < 0)) || return 0
+  zmodload zsh/zpty zsh/system zsh/datetime zsh/zselect 2>/dev/null || return 0
   if [[ -n ${YAMATO_BIN-} ]]; then
     _yamato_connect $YAMATO_BIN
   elif _yamato_locate; then
