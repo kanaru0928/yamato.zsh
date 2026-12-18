@@ -47,6 +47,7 @@ cargo xtask build-plugin
 | `plugin/hooks.zsh` | precmd などのフックと再描画 |
 | `plugin/backend.zsh` | バックエンドとの通信 |
 | `plugin/install.zsh` | バックエンドの取得と起動 |
+| `plugin/instant.zsh` | 起動ファイルの読み込み中の先行表示 |
 
 `# @inline` を付けた関数は生成時に呼び出し箇所へ中身を展開し、関数呼び出しの時間を省きます。
 この関数は引数を取らず、呼び出し元の変数を読み書きします。
