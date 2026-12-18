@@ -105,6 +105,7 @@ YAMATO_RIGHT=(tools)
 YAMATO_INPUT=(arrow)
 YAMATO_DIR_DEPTH=3
 YAMATO_DIR_REPO=1
+YAMATO_DIR_TRUNCATION_PREFIX=''
 YAMATO_ADD_NEWLINE=1
 ```
 
@@ -112,6 +113,9 @@ YAMATO_ADD_NEWLINE=1
   深さを `0` にすると省略しません。
   `git` が有効でリポジトリのルートが分かると、ルート名からのパスに切り替えます。
   この切り替えは `YAMATO_DIR_REPO=0` で無効にできます。
+  階層数やリポジトリのルートでパスの先頭を省いたときは、`YAMATO_DIR_TRUNCATION_PREFIX` をパスの前に付けます。
+  `YAMATO_DIR_TRUNCATION_PREFIX='.../'` とすると `.../hoge/fuga/piyo` のように表示します。
+  この文字列は書式として解釈せず、そのまま表示します。
   書き込みできない場所には鍵の記号を付けます。
 - `git` はブランチ名、または detached HEAD のコミット ID の先頭 7 桁を表示します。
   変更状態は下表の記号で示します。
