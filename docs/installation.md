@@ -1,7 +1,7 @@
 # インストール
 
 プラグインマネージャごとの読み込み方は [README](../README.md#インストール) にあります。
-ここでは、バックエンドの取得、先行表示を使う場合の読み込み位置、読み込みを速くする `zcompile` について説明します。
+ここでは、バックエンドの取得、先行表示を使う場合の読み込み方、読み込みを速くする `zcompile` について説明します。
 
 ## バックエンドの取得
 
@@ -20,19 +20,12 @@ source ~/.yamato/yamato.plugin.zsh
 
 ## 先行表示を使う場合
 
-[先行表示](configuration.md#起動中の先行表示) は、プラグインを読み込んだ時点で描きます。
-それより前にある処理を待つので、`.zshrc` の先頭で `yamato.plugin.zsh` を直接読み込みます。
-プラグインマネージャ経由で読み込むと、マネージャ自体の処理を待ちます。
+[先行表示](configuration.md#起動中の先行表示) を有効にした場合は、プラグインマネージャの設定はそのままにして、`.zshrc` の先頭でもプラグインを読み込みます。
+マネージャが後からもう一度読み込んでも、2 回目は何もしません。
 
-- sheldon の `eval "$(sheldon source)"` は、`sheldon` コマンドの実行が終わってから、`plugins.toml` に書いた順にプラグインを読み込みます。
-- oh-my-zsh の `source $ZSH/oh-my-zsh.sh` は、`compinit` と `lib/*.zsh` を読み込んだ後にプラグインを読み込みます。
+### sheldon
 
-プラグインマネージャで入れたまま、そのファイルを `.zshrc` の先頭で読み込めます。
-後からマネージャが読み込んでも、2 回目の読み込みは何もしません。
-`instant = true` は設定ファイルに書くか、読み込みの前に `YAMATO_INSTANT=1` を設定します。
-
-sheldon は、データディレクトリの `repos/github.com/kanaru0928/yamato.zsh` にリポジトリを置きます。
-初回の `sheldon source` でリポジトリを取得するまではファイルがないため、あるときだけ読み込みます。
+sheldon がリポジトリを取得するまではファイルがないので、ある場合だけ読み込みます。
 
 ```zsh
 # .zshrc の先頭
@@ -40,14 +33,16 @@ yamato=${SHELDON_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/sheldon}/repos/g
 [[ -r $yamato ]] && source $yamato
 ```
 
-oh-my-zsh の場合です。
+### oh-my-zsh
 
 ```zsh
 # .zshrc の先頭
 source "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/yamato/yamato.plugin.zsh"
 ```
 
-手動で入れた場合は、README の手順のように `.zshrc` の末尾へ追記するのではなく、先頭に書きます。
+### 手動
+
+`.zshrc` の末尾ではなく先頭に書きます。
 
 ```zsh
 # .zshrc の先頭
