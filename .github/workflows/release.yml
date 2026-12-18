@@ -1,6 +1,15 @@
 name: Release
 
 on:
+  # Pushes by the workflow itself use GITHUB_TOKEN and do not trigger it again.
+  push:
+    branches: [main]
+    paths:
+      - "**.rs"
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - .cargo/**
+      - "**.zsh"
   workflow_dispatch:
 
 permissions:
