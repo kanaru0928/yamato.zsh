@@ -121,6 +121,63 @@ PATH="$ZDOTDIR/bin:$PATH"
 }
 
 #[test]
+fn fill_draws_line_between_sides() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_DIR_DEPTH=1
+YAMATO_FILL='─'
+YAMATO_FILL_FORMAT=' %F{8}$fill%f '
+mkdir "$ZDOTDIR/東京"
+cd "$ZDOTDIR/東京"
+git init -q -b main
+touch package.json
+mkdir "$ZDOTDIR/bin"
+print -r -- '#!/bin/sh
+echo v20.1.2' > "$ZDOTDIR/bin/node"
+chmod +x "$ZDOTDIR/bin/node"
+PATH="$ZDOTDIR/bin:$PATH"
+"#,
+    );
+    let header = |p: &mut Prompt| loop {
+        let header = visible(&p.expect(&format!("\r\n{ARROW}")));
+        // Git and the tools arrive separately.
+        if header.contains("node v20.1.2") && header.contains("main") {
+            break header;
+        }
+    };
+    // 東京 takes four cells, so the line takes 79 - 17 - 12 - 2 cells.
+    let left = "東京 git:main [?]";
+    let right = "node v20.1.2";
+    let found = header(&mut p);
+    assert!(
+        found.ends_with(&format!("{left} {} {right}", "─".repeat(48))),
+        "{found:?}"
+    );
+    // Spaces fill the cells too narrow for another repetition.
+    p.send("YAMATO_FILL=ab YAMATO_FILL_FORMAT=' $fill'\r");
+    let line = format!("{left} {} {right}", "ab".repeat(24));
+    let found = header(&mut p);
+    assert!(found.ends_with(&line), "{found:?}");
+    // Without prompt_percent, only the visible text of the format remains.
+    p.send("unsetopt prompt_percent; YAMATO_FILL_FORMAT=' %F{8}$fill%f%%'\r");
+    let line = format!("{left} {}%{right}", "ab".repeat(24));
+    let found = header(&mut p);
+    assert!(found.ends_with(&line), "{found:?}");
+    rustix::termios::tcsetwinsize(
+        p.master.as_ref().unwrap(),
+        rustix::termios::Winsize {
+            ws_row: 24,
+            ws_col: 31,
+            ws_xpixel: 0,
+            ws_ypixel: 0,
+        },
+    )
+    .unwrap();
+    p.send("x");
+    p.expect(&format!("{left}\r\n{ARROW}"));
+}
+
+#[test]
 fn tool_selection_and_transient_errors_are_isolated() {
     let mut p = Prompt::real(
         r#"
@@ -245,6 +302,8 @@ YAMATO_GIT_FORMAT=' $branch$status '
 YAMATO_GIT_BG=green
 YAMATO_NODE_FORMAT=' N $version '
 YAMATO_TOOL_BG=yellow
+YAMATO_FILL='─'
+YAMATO_FILL_FORMAT=' %F{8}$fill%f '
 mkdir "$ZDOTDIR/東京"
 cd "$ZDOTDIR/東京"
 git init -q -b main
@@ -260,7 +319,7 @@ PATH="$ZDOTDIR/bin:$PATH"
     let right = "\u{e0b2} N 20.1.2 ";
     // 東京 takes four cells.
     let pad = 79 - (left.chars().count() + 2) - right.chars().count();
-    let expected = format!("{left}{}{right}", " ".repeat(pad));
+    let expected = format!("{left} {} {right}", "─".repeat(pad - 2));
     loop {
         let header = visible(&p.expect(&format!("\r\n{ARROW}")));
         // Git and the tools arrive separately.

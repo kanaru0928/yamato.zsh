@@ -142,6 +142,8 @@ _yamato_defaults() {
   typeset -g YAMATO_ARROW_FORMAT=${YAMATO_ARROW_FORMAT-'%B%F{green}❯%f%b'}
   typeset -g YAMATO_ARROW_ERROR_FORMAT=${YAMATO_ARROW_ERROR_FORMAT-'%B%F{red}❯%f%b'}
   typeset -g YAMATO_SEPARATOR=${YAMATO_SEPARATOR-' '}
+  typeset -g YAMATO_FILL=${YAMATO_FILL-' '}
+  typeset -g YAMATO_FILL_FORMAT=${YAMATO_FILL_FORMAT-'$fill'}
   typeset -g YAMATO_LEFT_DIVIDER=${YAMATO_LEFT_DIVIDER-''}
   typeset -g YAMATO_RIGHT_DIVIDER=${YAMATO_RIGHT_DIVIDER-''}
   # Keys set before loading take precedence over the defaults.
@@ -537,7 +539,9 @@ _yamato_layout() {
   local -a tools
   local REPLY left right input
   local -i width=$((COLUMNS > 1 ? COLUMNS - 1 : 1)) left_width right_width
-  local expand='' name
+  local -i fill_width fixed count
+  local expand='' name fill format value line
+  local -a values
   [[ ! -o promptpercent ]] || expand=1
   _yamato_columns=$COLUMNS
   # Empty Enter repeats the same inputs, so reuse the last prompt for them.
@@ -566,8 +570,23 @@ _yamato_layout() {
   input="$REPLY "
   # ZLE's RPROMPT belongs to the input line. Pad the header in terminal
   # cells instead, dropping the right side before shortening the path.
-  if ((left_width + right_width + 1 <= width)) && [[ -n $right ]]; then
-    left+="${(l:width - left_width - right_width:)}$right"
+  # The gap repeats YAMATO_FILL inside YAMATO_FILL_FORMAT, and spaces fill
+  # the cells too narrow for another repetition.
+  fill=${YAMATO_FILL:- }
+  fill_width=${(m)#fill}
+  ((fill_width > 0)) || fill=' ' fill_width=1
+  _yamato_plain "${YAMATO_FILL_FORMAT//\$fill/}" $expand
+  fixed=${(m)#REPLY}
+  if ((left_width + fixed + right_width + 1 <= width)) && [[ -n $right ]]; then
+    count=$((width - left_width - right_width - fixed))
+    line=${(pl:count / fill_width * $#fill::$fill:)}${(l:count % fill_width:)}
+    format=$YAMATO_FILL_FORMAT values=("fill=$line")
+    for value in "${values[@]}"; do
+      format=${format//\$${value%%=*}/${${${(V)value#*=}//\%/%%}//\$/$'\3'}}
+    done
+    REPLY=${format//$'\3'/\$}
+    [[ -o promptpercent ]] || _yamato_plain "$REPLY"
+    left+=$REPLY$right
   elif ((left_width > width)); then
     if [[ -n $expand ]]; then
       left="%${width}<<$left%<<"
