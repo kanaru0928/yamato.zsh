@@ -6,6 +6,7 @@ use std::{
     fs::{self, File},
     io::{Read, Write},
     os::{fd::BorrowedFd, unix::fs::PermissionsExt},
+    path::Path,
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -46,14 +47,25 @@ struct Prompt {
 
 impl Prompt {
     fn start(delay: u64, ttl: u64, child: Option<&str>, extra: &str) -> Self {
-        Self::launch(delay, ttl, Some(child.unwrap_or("dummy")), extra)
+        Self::launch(delay, ttl, Some(child.unwrap_or("dummy")), extra, None)
     }
 
     fn real(extra: &str) -> Self {
-        Self::launch(0, 0, None, extra)
+        Self::launch(0, 0, None, extra, None)
     }
 
-    fn launch(delay: u64, ttl: u64, child: Option<&str>, extra: &str) -> Self {
+    /// Uses `home` as HOME, where yamato.toml and the generated script live.
+    fn configured(home: &Path, extra: &str) -> Self {
+        Self::launch(0, 0, None, extra, Some(home))
+    }
+
+    fn launch(
+        delay: u64,
+        ttl: u64,
+        child: Option<&str>,
+        extra: &str,
+        config: Option<&Path>,
+    ) -> Self {
         let home = tempfile::tempdir().unwrap();
         let layout = if child.is_some() {
             "YAMATO_LEFT=()\nYAMATO_RIGHT=()\nYAMATO_INPUT=(git arrow)\nYAMATO_GIT_FORMAT='dummy:$branch'\n"
@@ -81,6 +93,13 @@ impl Prompt {
         command.env("LC_ALL", "C.UTF-8");
         command.env("ZDOTDIR", home.path());
         command.env("YAMATO_BIN", binary);
+        // Never read or replace the configuration script of the real user.
+        if let Some(config) = config {
+            command.env("HOME", config);
+            command.env("YAMATO_CACHE_DIR", config.join("cache"));
+        } else {
+            command.env("YAMATO_CACHE_DIR", home.path().join("cache"));
+        }
         command.env("YAMATO_DUMMY_DELAY_MS", delay.to_string());
         command.env("YAMATO_DUMMY_TTL_MS", ttl.to_string());
         let started = Instant::now();
@@ -560,6 +579,124 @@ fn disconnect_keeps_provisional_value_and_input() {
     p.send("\r");
     p.expect("ok\r\n");
     p.expect(&format!("dummy:9 {ARROW}"));
+}
+
+/// Starts a shell so that its backend writes the configuration script.
+fn generate_config(home: &Path) {
+    let script = home.join("cache/config.zsh");
+    let _ = fs::remove_file(&script);
+    let _p = Prompt::configured(home, "");
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !script.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "the backend did not write {script:?}"
+        );
+        sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn config_file_applies_from_next_shell() {
+    let home = tempfile::tempdir().unwrap();
+    fs::create_dir_all(home.path().join(".config/yamato")).unwrap();
+    fs::write(
+        home.path().join(".config/yamato/yamato.toml"),
+        "left = []\nright = []\ninput = [\"dir\", \"arrow\"]\nseparator = \"<cfg>\"\n",
+    )
+    .unwrap();
+    generate_config(home.path());
+    let p = Prompt::configured(home.path(), "");
+    assert!(p.initial.ends_with("yamato<cfg>"), "{:?}", p.initial);
+}
+
+#[test]
+fn config_script_keeps_text_and_yields_to_variables() {
+    let home = tempfile::tempdir().unwrap();
+    fs::write(
+        home.path().join("yamato.toml"),
+        r#"
+left = ["a'b", "''", "$(x)"]
+separator = "file"
+[git.symbols]
+modified = "'"
+"#,
+    )
+    .unwrap();
+    generate_config(home.path());
+    // A variable set before loading the plugin wins over the file.
+    let script = r#"YAMATO_SEPARATOR=var; source cache/config.zsh
+print -r -- "${#YAMATO_LEFT}|${(j:,:)YAMATO_LEFT}|$YAMATO_SEPARATOR|$YAMATO_GIT_SYMBOLS[modified]""#;
+    for options in ["", "setopt rcquotes;"] {
+        let output = std::process::Command::new("zsh")
+            .args(["-fc", &format!("{options} {script}")])
+            .current_dir(home.path())
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "3|a'b,'',$(x)|var|'\n",
+            "{options} {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[test]
+#[ignore = "release benchmark of startup with and without yamato.toml"]
+fn benchmark_config() {
+    const CONFIG: &str = r#"
+left = ["dir", "git"]
+right = ["tools"]
+input = ["arrow"]
+separator = " "
+left_divider = "\ue0b0"
+right_divider = "\ue0b2"
+[dir]
+depth = 3
+repo = true
+format = " %F{black}$path%f$lock "
+lock_format = " \ue0a2"
+bg = "blue"
+[git]
+format = " %F{black}\ue0a0 $branch%f$status "
+status_format = " %F{black}$flags%f"
+bg = "green"
+[git.symbols]
+modified = "*"
+untracked = "…"
+[tool]
+format = " %F{black}$name $version%f "
+bg = "yellow"
+[rust]
+format = "%F{red}\ue7a8 $version%f"
+[arrow]
+format = "%B%F{green}❯%f%b"
+error_format = "%B%F{red}❯%f%b"
+"#;
+    let home = tempfile::tempdir().unwrap();
+    let mut samples = [const { Vec::new() }; 2];
+    for (i, samples) in samples.iter_mut().enumerate() {
+        if i == 1 {
+            fs::write(home.path().join("yamato.toml"), CONFIG).unwrap();
+            generate_config(home.path());
+        }
+        for _ in 0..30 {
+            let p = Prompt::configured(home.path(), "");
+            samples.push(p.started.elapsed());
+        }
+    }
+    for (name, mut data) in ["first arrow without config", "first arrow with config"]
+        .into_iter()
+        .zip(samples)
+    {
+        data.sort_unstable();
+        println!(
+            "{name}: p50={:.3} ms p95={:.3} ms",
+            data[14].as_secs_f64() * 1000.,
+            data[28].as_secs_f64() * 1000.
+        );
+    }
 }
 
 #[test]
