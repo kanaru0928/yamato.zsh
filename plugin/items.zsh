@@ -3,16 +3,18 @@ _yamato_sections() {
   local field flags='' head='' lock='' dir name var format_var bg_var mark=$'\2'
   local format value
   local -a values
-  local -i depth=$YAMATO_DIR_DEPTH ahead=0 behind=0
+  local -i depth=$YAMATO_DIR_DEPTH ahead=0 behind=0 truncated=0
   ((depth >= 0)) || depth=0
-  local spec="%${depth}~"
+  local spec="%${depth}~" full='%~'
   dir=${(%)spec}
+  # Both the depth limit and the repository root hide leading directories.
+  [[ $dir == "${(%)full}" ]] || truncated=1
   if [[ $1 == cached ]]; then
     fields=("${(@ps:\t:)_yamato_value[directory]}")
     for field in "${fields[@]}"; do
       case $field in
         head=*) head=${field#head=} ;;
-        dir=*) ((YAMATO_DIR_REPO)) && dir=${field#dir=} ;;
+        dir=*) ((YAMATO_DIR_REPO)) && dir=${field#dir=} truncated=1 ;;
         lock) lock=1 ;;
         ahead) ahead=1 ;;
         behind) behind=1 ;;
@@ -55,6 +57,7 @@ _yamato_sections() {
     _yamato_format
     lock=$REPLY
   fi
+  ((! truncated)) || dir=$YAMATO_DIR_TRUNCATION_PREFIX$dir
   _yamato_add dir "$YAMATO_DIR_BG" "${YAMATO_DIR_FORMAT//\$lock/$mark}" path=$dir
   sections[dir]=${sections[dir]//$mark/$lock}
   if ((_yamato_status)); then
