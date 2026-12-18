@@ -51,6 +51,7 @@ _yamato_precmd() {
   # zsh passes each precmd hook the status of the last command.
   _yamato_status=$?
   emulate -L zsh
+  ((_yamato_instant_out < 0)) || _yamato_instant_finish
   ((! _yamato_reload)) || _yamato_load_config
   _yamato_new_prompt=1
   _yamato_prompt_checked=0
@@ -143,6 +144,11 @@ _yamato_prefetch() {
   _yamato_request
   local -F deadline=$((EPOCHREALTIME + 0.01)) left
   local -i _yamato_waiting=1
+  # Replies that have already arrived need no wait, such as those requested
+  # while the startup files ran.
+  while [[ -n $_yamato_active ]] && zselect -t 0 -r $_yamato_fd 2>/dev/null; do
+    _yamato_receive $_yamato_fd 0
+  done
   while [[ -n $_yamato_active && -n ${(M)_yamato_state:#stale} ]]; do
     left=$((deadline - EPOCHREALTIME))
     ((left > 0)) || break

@@ -19,3 +19,4 @@ add-zsh-hook precmd _yamato_finish_precmd
 add-zle-hook-widget line-init _yamato_line_init
 add-zle-hook-widget line-init _yamato_start
 add-zle-hook-widget line-pre-redraw _yamato_resize
+((! ${YAMATO_INSTANT:-0})) || _yamato_instant
