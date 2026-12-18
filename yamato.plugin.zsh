@@ -430,12 +430,13 @@ _yamato_instant() {
   local -i fd=-1
   # Never write through a file that someone else created.
   setopt noclobber
-  { exec {fd}>$file } 2>/dev/null || return 0
+  { exec {fd}>$file; } 2>/dev/null || return 0
   unsetopt noclobber
   _yamato_layout local
   REPLY=${(%%)_yamato_next}
   print -rn -- $REPLY
-  _yamato_instant_lines=${#REPLY//[^$'\n']/}
+  REPLY=${REPLY//[^$'\n']/}
+  _yamato_instant_lines=${#REPLY}
   _yamato_instant_file=$file
   exec {_yamato_instant_out}>&1 {_yamato_instant_err}>&2 1>&$fd 2>&$fd {fd}>&-
   # Fetch for the context at this point. If a later startup file changes it,
@@ -455,7 +456,7 @@ _yamato_instant() {
   _yamato_connect $REPLY
   # Only the line editor reads the backend later, so send the request now.
   local -F deadline=$((EPOCHREALTIME + 0.01)) left
-  while ((_yamato_fd >= 0)) && { ((! _yamato_ready)) || [[ -n $_yamato_outbound ]] }; do
+  while ((_yamato_fd >= 0)) && { ((! _yamato_ready)) || [[ -n $_yamato_outbound ]]; }; do
     left=$((deadline - EPOCHREALTIME))
     ((left > 0)) || break
     _yamato_receive $_yamato_fd $left
