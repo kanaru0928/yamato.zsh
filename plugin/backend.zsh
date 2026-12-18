@@ -41,6 +41,12 @@ _yamato_send() {
 
 _yamato_accept() {
   local line=$1
+  # The backend rewrote the configuration script. Apply it from the next
+  # prompt instead of rearranging the current one.
+  if [[ $line == config ]]; then
+    _yamato_reload=1
+    return
+  fi
   if [[ $line == ready || $line == "+$_yamato_sent" ]]; then
     _yamato_ready=1
     _yamato_write

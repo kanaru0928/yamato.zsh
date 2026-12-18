@@ -51,6 +51,7 @@ _yamato_precmd() {
   # zsh passes each precmd hook the status of the last command.
   _yamato_status=$?
   emulate -L zsh
+  ((! _yamato_reload)) || _yamato_load_config
   _yamato_new_prompt=1
   _yamato_prompt_checked=0
   _yamato_suppress_value=0
