@@ -18,6 +18,8 @@ _yamato_defaults() {
   typeset -g YAMATO_ARROW_FORMAT=${YAMATO_ARROW_FORMAT-'%B%F{green}❯%f%b'}
   typeset -g YAMATO_ARROW_ERROR_FORMAT=${YAMATO_ARROW_ERROR_FORMAT-'%B%F{red}❯%f%b'}
   typeset -g YAMATO_SEPARATOR=${YAMATO_SEPARATOR-' '}
+  typeset -g YAMATO_FILL=${YAMATO_FILL-' '}
+  typeset -g YAMATO_FILL_FORMAT=${YAMATO_FILL_FORMAT-'$fill'}
   typeset -g YAMATO_LEFT_DIVIDER=${YAMATO_LEFT_DIVIDER-''}
   typeset -g YAMATO_RIGHT_DIVIDER=${YAMATO_RIGHT_DIVIDER-''}
   # Keys set before loading take precedence over the defaults.
