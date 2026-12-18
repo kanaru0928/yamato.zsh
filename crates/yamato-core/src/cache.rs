@@ -1,27 +1,28 @@
 use std::time::{Duration, Instant};
 
 /// The plugin increments context on environment changes, command on preexec.
+/// A source may instead key context by the inputs that affect its reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Generation {
-    pub context: u64,
+pub struct Generation<C = u64> {
+    pub context: C,
     pub command: u64,
 }
 
 /// One entry per source. A refresh can retain individual fields on failure
 /// only if they came from this same context. The TTL also bounds retries.
-pub struct Cache<T> {
+pub struct Cache<T, C = u64> {
     ttl: Duration,
-    latest: Option<(Generation, Instant, T)>,
+    latest: Option<(Generation<C>, Instant, T)>,
 }
 
-impl<T> Cache<T> {
+impl<T, C: PartialEq> Cache<T, C> {
     pub fn new(ttl: Duration) -> Self {
         Self { ttl, latest: None }
     }
 
     pub fn resolve(
         &mut self,
-        key: Generation,
+        key: Generation<C>,
         fetch: impl FnOnce(Option<&T>) -> T,
     ) -> (&T, Duration) {
         let fresh = self

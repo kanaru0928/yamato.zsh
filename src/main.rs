@@ -1,7 +1,7 @@
 mod protocol;
 
 use std::{env, io, path::PathBuf, thread, time::Duration};
-use yamato_core::{Cache, config, directory, tools};
+use yamato_core::{Cache, Generation, config, directory, tools};
 
 fn main() -> io::Result<()> {
     // The plugin passes where it sources the configuration script from. The
@@ -22,6 +22,11 @@ fn main() -> io::Result<()> {
     while let Some(request) = protocol::receive(&mut input)? {
         let context = &request.context;
         let key = request.generation;
+        // A change in PATH alone keeps the directory reading.
+        let directory_key = Generation {
+            context: directory::key(context, &request.sources),
+            command: key.command,
+        };
         // Each source delivers its own value immediately. Only the next
         // request depends on both sources having finished.
         thread::scope(|scope| -> io::Result<()> {
@@ -35,7 +40,7 @@ fn main() -> io::Result<()> {
                 });
                 protocol::reply(request.id, "tools", protocol::tool_fields(versions), ttl)
             });
-            let (value, ttl) = directory.resolve(key, |previous| {
+            let (value, ttl) = directory.resolve(directory_key, |previous| {
                 directory::fetch(context, &request.sources, previous)
             });
             protocol::reply(
