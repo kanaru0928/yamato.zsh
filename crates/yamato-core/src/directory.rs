@@ -8,13 +8,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Variables that can change a directory reading. PATH is left out so a
-/// reading survives startup files that prepend another git; the TTL and the
-/// next command bound how long a different git's reading is reused.
+/// PATH is left out so a reading survives startup files that prepend another git.
 const ENVIRONMENT: [&str; 4] = ["HOME", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"];
 
-/// Identifies when a directory reading can be reused, independent of the
-/// toolchain context.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Key {
     cwd: PathBuf,

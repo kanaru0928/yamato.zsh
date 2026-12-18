@@ -22,7 +22,6 @@ fn main() -> io::Result<()> {
     while let Some(request) = protocol::receive(&mut input)? {
         let context = &request.context;
         let key = request.generation;
-        // A change in PATH alone keeps the directory reading.
         let directory_key = Generation {
             context: directory::key(context, &request.sources),
             command: key.command,
