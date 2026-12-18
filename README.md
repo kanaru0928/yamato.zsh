@@ -69,6 +69,8 @@ right = ["node", "python", "rust", "venv"]
 [dir]
 # ディレクトリを末尾から 2 階層だけ表示する
 depth = 2
+# 先頭を省いたパスに .../ を付ける
+truncation_prefix = ".../"
 
 [git.symbols]
 modified = "*"
