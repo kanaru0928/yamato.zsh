@@ -2,6 +2,10 @@
 ((${+_yamato_state})) && return 0
 
 autoload -Uz add-zsh-hook add-zle-hook-widget
+# The backend converts yamato.toml into this script, so startup never parses
+# TOML. Variables set before loading take precedence over the file.
+typeset -g _yamato_config=${YAMATO_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/yamato}/config.zsh
+[[ ! -r $_yamato_config ]] || builtin source $_yamato_config
 # Layout and presentation are local, including the very first prompt.
 ((${+YAMATO_LEFT})) || typeset -ga YAMATO_LEFT=(dir git)
 ((${+YAMATO_RIGHT})) || typeset -ga YAMATO_RIGHT=(tools)

@@ -3,6 +3,10 @@
 ((${+_yamato_state})) && return 0
 
 autoload -Uz add-zsh-hook add-zle-hook-widget
+# The backend converts yamato.toml into this script, so startup never parses
+# TOML. Variables set before loading take precedence over the file.
+typeset -g _yamato_config=${YAMATO_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/yamato}/config.zsh
+[[ ! -r $_yamato_config ]] || builtin source $_yamato_config
 # Layout and presentation are local, including the very first prompt.
 ((${+YAMATO_LEFT})) || typeset -ga YAMATO_LEFT=(dir git)
 ((${+YAMATO_RIGHT})) || typeset -ga YAMATO_RIGHT=(tools)
@@ -127,7 +131,7 @@ _yamato_receive() {
 _yamato_connect() {
   local REPLY
   _yamato_bin=$1
-  zpty -b _yamato 'exec "$_yamato_bin" 2>/dev/null' 2>/dev/null || return 0
+  zpty -b _yamato 'exec "$_yamato_bin" "$_yamato_config" 2>/dev/null' 2>/dev/null || return 0
   _yamato_fd=$REPLY
   if ! zle -F -w $_yamato_fd _yamato_receive; then
     zpty -d _yamato
