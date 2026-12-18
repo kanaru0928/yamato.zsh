@@ -148,6 +148,8 @@ YAMATO_VENV_FORMAT='%F{green}$name%f'
 YAMATO_ARROW_FORMAT='%B%F{green}❯%f%b'
 YAMATO_ARROW_ERROR_FORMAT='%B%F{red}❯%f%b'
 YAMATO_SEPARATOR=' '
+YAMATO_FILL=' '
+YAMATO_FILL_FORMAT='$fill'
 ```
 
 | 書式 | 使える値 |
@@ -159,6 +161,7 @@ YAMATO_SEPARATOR=' '
 | `YAMATO_VENV_FORMAT` | `$name` は仮想環境の名前 |
 | `YAMATO_ARROW_FORMAT` | 直前のコマンドが成功したときの矢印 |
 | `YAMATO_ARROW_ERROR_FORMAT` | 直前のコマンドが失敗したときの矢印 |
+| `YAMATO_FILL_FORMAT` | `$fill` は左右の間を埋める `YAMATO_FILL` の繰り返し |
 
 `YAMATO_RUST_FORMAT` のように識別名を大文字にした変数を設定すると、そのツールだけ書式を変えられます。
 Git の状態の記号は、プラグインを読み込む前に連想配列 `YAMATO_GIT_SYMBOLS` で置き換えられます。
@@ -169,6 +172,17 @@ Git の状態の記号は、プラグインを読み込む前に連想配列 `YA
 ```zsh
 typeset -A YAMATO_GIT_SYMBOLS=(modified '*' untracked '…')
 YAMATO_RUST_FORMAT=$'%F{red}\ue7a8 $version%f'
+```
+
+`YAMATO_FILL` は 1 行目の左右の間を埋める文字列です。
+既定値は空白で、`YAMATO_FILL='─'` のように指定すると左右の間に線を引けます。
+`YAMATO_FILL_FORMAT` の `$fill` 以外の部分を除いた幅を `YAMATO_FILL` の繰り返しで埋め、繰り返しに足りない残りは空白で埋めます。
+右側を表示しない場合は線も引きません。
+[設定ファイル](#設定ファイル) では、`fill` と `fill_format` を最上位のキーとして書きます。
+
+```zsh
+YAMATO_FILL='─'
+YAMATO_FILL_FORMAT=' %F{8}$fill%f '
 ```
 
 `prompt_percent` が無効な場合は、書式を取り除いた文字だけを表示します。
