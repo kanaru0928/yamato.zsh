@@ -5,7 +5,7 @@
 
 ## バックエンドの取得
 
-[`assets.zsh`](../assets.zsh) に、プラットフォームごとの版と SHA-256 を固定しています。
+[`assets.zsh`](../assets.zsh) にプラットフォームごとのバージョンと SHA-256 を固定しています。
 バックエンドは `${YAMATO_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/yamato}` に置き、SHA-256 が一致した場合だけ使います。
 ダウンロードには `curl` か `wget`、検証には `sha256sum` か `shasum` を使います。
 対応するのは macOS（arm64、x86_64）と Linux（x86_64、aarch64）です。
@@ -22,7 +22,7 @@ source ~/.yamato/yamato.plugin.zsh
 
 `yamato.plugin.zsh` を `zcompile` しておくと、読み込みが速くなります。
 `zcompile` は、同じディレクトリに `yamato.plugin.zsh.zwc` を作ります。
-sheldon と oh-my-zsh には、プラグインを `zcompile` する機能がありません。
+sheldon と oh-my-zsh にはプラグインを `zcompile` する機能がありません。
 
 手動で入れた場合と oh-my-zsh の場合は、インストール先のファイルを指定して実行します。
 
@@ -44,7 +44,7 @@ github = "kanaru0928/yamato.zsh"
 apply = ["zcompile", "source"]
 ```
 
-zsh は、`.zwc` が元のファイルより新しく、読み込む zsh と同じ版で作られている場合だけ `.zwc` を読みます。
+zsh は、`.zwc` が元のファイルより新しく、読み込む zsh と同じバージョンで作られている場合だけ `.zwc` を読みます。
 それ以外の場合は元のファイルを読むので、プラグインや zsh を更新したら、もう一度 `zcompile` を実行してください。
 sheldon のテンプレートを使う場合は、次の起動時に作り直されます。
 `.zwc` より古い更新日時のまま元のファイルを置き換えると、中身が違っても `.zwc` が読まれます。

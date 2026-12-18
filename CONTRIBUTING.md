@@ -4,7 +4,7 @@
 プロンプトの表示と取得の設計方針は [PROMPT_DESIGN.md](PROMPT_DESIGN.md) にあります。
 作業の進め方とコミットの規約は [AGENTS.md](AGENTS.md) にあります。
 
-## 開発中の版を試す
+## 開発中のバージョンを試す
 
 リポジトリのルートで次のコマンドを実行します。
 起動した zsh でプラグインを読み込むと、そのセッションの `PROMPT` が切り替わります。
@@ -16,7 +16,7 @@ YAMATO_BIN=$PWD/target/release/yamato
 source ./yamato.plugin.zsh
 ```
 
-プラグインとバックエンドは同じ版を使ってください。
+プラグインとバックエンドは同じバージョンを使ってください。
 
 ## プラグインの生成
 
@@ -30,14 +30,14 @@ cargo xtask build-plugin
 `cargo xtask` は、生成用の crate `crates/xtask` を実行する別名です（`.cargo/config.toml`）。
 `cargo xtask build-plugin --check` と `cargo test` は、`yamato.plugin.zsh` が最新でなければ失敗します。
 
-読み込み時に実行する処理は、入口の `plugin/yamato.zsh` にだけ置きます。
+読み込み時に実行する処理はエントリポイントの `plugin/yamato.zsh` にだけ置きます。
 ほかのファイルはモジュールで、`plugin/yamato.zsh` の `# @modules` の位置に差し込みます。
 モジュールには関数の定義と、そのモジュールが持つ状態の `typeset -g` だけを書きます。
 並べる順番に意味はなく、ファイルを足すと自動で取り込みます。
 
 | ファイル | 内容 |
 | --- | --- |
-| `plugin/yamato.zsh` | 入口: 読み込みの確認、フックの登録 |
+| `plugin/yamato.zsh` | エントリポイント: 読み込みの確認、フックの登録 |
 | `plugin/config.zsh` | 設定ファイルの適用と既定値 |
 | `plugin/format.zsh` | 書式の展開 |
 | `plugin/items.zsh` | 表示項目の値づくり |
@@ -47,7 +47,7 @@ cargo xtask build-plugin
 | `plugin/backend.zsh` | バックエンドとの通信 |
 | `plugin/install.zsh` | バックエンドの取得と起動 |
 
-`# @inline` を付けた関数は、生成時に呼び出し箇所へ中身を展開し、関数呼び出しの時間を省きます。
+`# @inline` を付けた関数は生成時に呼び出し箇所へ中身を展開し、関数呼び出しの時間を省きます。
 この関数は引数を取らず、呼び出し元の変数を読み書きします。
 `local`、`return`、位置パラメータは使えません。
 
@@ -76,12 +76,12 @@ cargo test --release --test prompt benchmark_config -- --ignored --nocapture
 `main` にマージしたコミットが Rust のコードや Cargo の設定、zsh スクリプトを変更していると、Release workflow が自動で実行されます。
 GitHub の Actions 画面から `main` で手動実行することもできます。
 
-1. 前回のタグ以降のコミットから、[git-cliff](https://git-cliff.org/) が次の版を決めます。
+1. 前回のタグ以降のコミットから、[git-cliff](https://git-cliff.org/) が次のバージョンを決めます。
    `feat` はマイナー、破壊的変更はメジャー、それ以外はパッチを上げます。
-   ただしメジャー版が 0 の間は、破壊的変更でもマイナーを上げます（[`cliff.toml`](cliff.toml)）。
+   ただしメジャーバージョンが 0 の間は、破壊的変更でもマイナーを上げます（[`cliff.toml`](cliff.toml)）。
 2. 各プラットフォームのバックエンドをビルドします。
 3. バックエンドの SHA-256 で [`assets.zsh`](assets.zsh) を更新し、`main` にコミットします。
 4. そのコミットにタグを付けて Release を作り、バックエンドを添付します。
 
-タグのコミットには、そのタグで配布するバックエンドの SHA-256 が入ります。
+タグのコミットにはそのタグで配布するバックエンドの SHA-256 が入ります。
 実行中に `main` が進んだ場合は、ステップ 3 の push が失敗し、リリースしません。

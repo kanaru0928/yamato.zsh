@@ -24,7 +24,7 @@ yamato/src git:main [!?]                              rust v1.100.0
 - macOS（arm64、x86_64）または Linux（x86_64、aarch64）
 - バックエンドのダウンロードに `curl` か `wget`、検証に `sha256sum` か `shasum`
 
-ほかのプラットフォームでは、`PATH` 上の `yamato` をバックエンドとして起動します。
+ほかのプラットフォームでは `PATH` 上の `yamato` をバックエンドとして起動します。
 詳しくは [インストール](docs/installation.md#バックエンドの取得) を参照してください。
 
 ## インストール
