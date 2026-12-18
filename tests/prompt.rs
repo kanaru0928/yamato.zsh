@@ -6,7 +6,7 @@ use std::{
     fs::{self, File},
     io::{Read, Write},
     os::{fd::BorrowedFd, unix::fs::PermissionsExt},
-    path::Path,
+    path::{Path, PathBuf},
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -93,13 +93,18 @@ impl Prompt {
         command.env("LC_ALL", "C.UTF-8");
         command.env("ZDOTDIR", home.path());
         command.env("YAMATO_BIN", binary);
-        // Never read or replace the configuration script of the real user.
-        if let Some(config) = config {
-            command.env("HOME", config);
-            command.env("YAMATO_CACHE_DIR", config.join("cache"));
-        } else {
-            command.env("YAMATO_CACHE_DIR", home.path().join("cache"));
+        // Never read the configuration of the real user or replace its
+        // script. rustup still finds the real toolchains.
+        if let Some(real) = std::env::var_os("HOME").map(PathBuf::from) {
+            for (name, dir) in [("RUSTUP_HOME", ".rustup"), ("CARGO_HOME", ".cargo")] {
+                if std::env::var_os(name).is_none() {
+                    command.env(name, real.join(dir));
+                }
+            }
         }
+        let config = config.unwrap_or(home.path());
+        command.env("HOME", config);
+        command.env("YAMATO_CACHE_DIR", config.join("cache"));
         command.env("YAMATO_DUMMY_DELAY_MS", delay.to_string());
         command.env("YAMATO_DUMMY_TTL_MS", ttl.to_string());
         let started = Instant::now();
@@ -608,6 +613,48 @@ fn config_file_applies_from_next_shell() {
     generate_config(home.path());
     let p = Prompt::configured(home.path(), "");
     assert!(p.initial.ends_with("<cfg>"), "{:?}", p.initial);
+}
+
+#[test]
+fn new_config_applies_from_next_prompt() {
+    let home = tempfile::tempdir().unwrap();
+    fs::write(
+        home.path().join("yamato.toml"),
+        "input = [\"dir\", \"arrow\"]\nseparator = \"<cfg>\"\n",
+    )
+    .unwrap();
+    // A variable set after loading the plugin also wins over the file.
+    let mut p = Prompt::configured(home.path(), "YAMATO_SEPARATOR='<var>'\n");
+    assert!(!p.initial.contains('<'), "{:?}", p.initial);
+    let script = home.path().join("cache/config.zsh");
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !script.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "the backend did not write {script:?}"
+        );
+        sleep(Duration::from_millis(10));
+    }
+    Prompt::delay(100);
+    p.send("\r");
+    // Redraws of the first prompt may come first. A missing prompt times out.
+    while !p.expect(ARROW).ends_with("<var>") {}
+    // Removing the file restores the defaults from the next prompt.
+    drop(p);
+    fs::remove_file(home.path().join("yamato.toml")).unwrap();
+    let mut p = Prompt::configured(home.path(), "");
+    assert!(p.initial.ends_with("<cfg>"), "{:?}", p.initial);
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while script.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "the backend did not remove {script:?}"
+        );
+        sleep(Duration::from_millis(10));
+    }
+    Prompt::delay(100);
+    p.send("\r");
+    while p.expect(ARROW).ends_with("<cfg>") {}
 }
 
 #[test]
