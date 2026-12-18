@@ -56,6 +56,7 @@ echo 'source ~/.yamato/yamato.plugin.zsh' >> ~/.zshrc
 ```
 
 バックエンドの置き場所や、`zcompile` で読み込みを速くする方法は [インストール](docs/installation.md) にあります。
+[先行表示](docs/configuration.md#起動中の先行表示) を使う場合は、[読み込む位置](docs/installation.md#先行表示を使う場合) が変わります。
 
 ## 設定
 
