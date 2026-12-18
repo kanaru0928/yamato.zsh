@@ -1,0 +1,248 @@
+# 設定
+
+設定ファイルは不要です。
+既定の表示を変えたい場合に、TOML の設定ファイルを使います。
+
+- [設定ファイル](#設定ファイル)
+- [表示項目と配置](#表示項目と配置)
+- [書式](#書式)
+- [Git の状態の記号](#git-の状態の記号)
+- [区切りと埋め文字](#区切りと埋め文字)
+- [Powerline](#powerline)
+- [既定の設定](#既定の設定)
+- [zsh の変数で設定する](#zsh-の変数で設定する)
+
+## 設定ファイル
+
+次の順に探し、最初に見つかった 1 つだけを読みます。
+
+1. `$HOME/yamato.toml`
+2. `$HOME/.config/yamato/yamato.toml`
+
+変えたいキーだけを書けば、書かなかったキーには既定値が入ります。
+値には文字列、整数、真偽値、文字列の配列を使えます。
+キーには英小文字、数字、`_` を使えます。
+
+```toml
+left = ["dir", "git"]
+right = ["tools"]
+separator = " "
+
+[dir]
+depth = 3
+format = "%B%F{cyan}$path%f%b$lock"
+
+[git.symbols]
+modified = "*"
+
+[rust]
+format = "%F{red}\ue7a8 $version%f"
+```
+
+### 反映のタイミング
+
+起動を遅らせないよう、zsh は TOML を読みません。
+バックエンドが起動後に裏で設定ファイルを読み、zsh 用のスクリプト `${YAMATO_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/yamato}/config.zsh` に変換します。
+zsh はプラグインの読み込み時にこのスクリプトを読みます。
+
+設定ファイルを変更した後に起動したシェルでは、バックエンドがスクリプトを書き換えた次のプロンプトから反映します。
+表示中のプロンプトは組み替えません。
+ほかに開いているシェルには、次に起動したときから反映します。
+設定ファイルを読めない場合は、前回のスクリプトを残します。
+設定ファイルがなくなると、スクリプトを削除します。
+
+## 表示項目と配置
+
+プロンプトは 1 行目の左側（`left`）と右側（`right`）、入力行（`input`）からなります。
+配列内の順序が表示順になり、空配列でその位置の表示を省けます。
+
+```toml
+left = ["dir", "git"]
+right = ["tools"]
+input = ["arrow"]
+```
+
+| 表示項目 | 内容 |
+| --- | --- |
+| `dir` | カレントディレクトリ |
+| `git` | ブランチ名と変更状態 |
+| `tools` | プロジェクトに該当するツールのバージョン |
+| `node`、`rust` など | 指定したツールのバージョン |
+| `venv` | 有効な Python 仮想環境の名前 |
+| `arrow` | 入力開始位置の `❯` |
+
+- `dir` はホームを `~` で表し、末尾から `[dir]` の `depth` で指定した階層数を表示します。
+  `depth = 0` にすると省略しません。
+  `git` が有効でリポジトリのルートが分かると、ルート名からのパスに切り替えます。
+  この切り替えは `[dir]` の `repo = false` で無効にできます。
+  書き込みできない場所には鍵の記号を付けます。
+- `git` はブランチ名、または detached HEAD のコミット ID の先頭 7 桁を表示します。
+  変更状態は [Git の状態の記号](#git-の状態の記号) で示します。
+- `tools` はプロジェクトに該当するツールのバージョンをまとめて表示します。
+  `right = ["node", "python", "rust", "venv"]` のように個別に指定すると、指定したツールだけを調べます。
+  ツールの識別名と判定方法は [ツール一覧](../crates/yamato-core/src/catalog.rs) にあります。
+
+次のように書くと 1 行にできます。
+
+```toml
+left = []
+right = []
+input = ["dir", "git", "arrow"]
+```
+
+右側は端末の表示幅に合わせ、右端に 1 桁の余裕を残します。
+左右が重なる場合は右側を省き、それでも収まらない場合は左側の先頭を切り詰めます。
+端末幅の変更は ZLE の再描画時に反映します。
+
+プロンプトの先頭には、前の出力と区切る空行を入れます。
+シェル起動直後や画面を消去した直後のプロンプトにも入れます。
+`add_newline = false` で空行を省けます。
+
+## 書式
+
+表示項目ごとの書式を zsh のプロンプト書式で指定できます。
+`%F{色}` や `%B` などの書式に加え、`$名前` の位置に表示値が入ります。
+表示値は書式として解釈されず、そのまま表示されます。
+
+| テーブル | キー | 使える値 |
+| --- | --- | --- |
+| `[dir]` | `format` | `$path` はディレクトリ、`$lock` は書き込みできない場合だけ `lock_format` を展開したもの |
+| `[dir]` | `lock_format` | 書き込みできない場所に付ける記号 |
+| `[git]` | `format` | `$branch` はブランチ名、`$status` は変更がある場合だけ `status_format` を展開したもの |
+| `[git]` | `status_format` | `$flags` は Git の状態の記号 |
+| `[tool]` | `format` | `$name` はツールの識別名、`$version` はバージョン |
+| `[venv]` | `format` | `$name` は仮想環境の名前 |
+| `[arrow]` | `format` | 直前のコマンドが成功したときの矢印 |
+| `[arrow]` | `error_format` | 直前のコマンドが失敗したときの矢印 |
+
+`[rust]` のようにツールの識別名をテーブル名にすると、そのツールだけ書式を変えられます。
+識別名に大文字を含むツールは、テーブル名を小文字で書きます（`R` は `[r]`）。
+
+```toml
+[rust]
+format = "%F{red}\ue7a8 $version%f"
+```
+
+`prompt_percent` が無効な場合は、書式を取り除いた文字だけを表示します。
+
+## Git の状態の記号
+
+`[git.symbols]` で記号を置き換えられます。
+指定しなかったキーには既定の記号が入ります。
+
+| キー | 既定の記号 | Git の状態 |
+| --- | --- | --- |
+| `ahead` / `behind` / `diverged` | `⇡` / `⇣` / `⇕` | 上流に対して先行、遅延、分岐 |
+| `stash` / `conflict` | `$` / `=` | stash あり、競合あり |
+| `deleted` / `renamed` | `✘` / `»` | 削除、リネーム |
+| `modified` / `staged` / `untracked` | `!` / `+` / `?` | 未ステージの変更、ステージ済み、未追跡 |
+
+```toml
+[git.symbols]
+modified = "*"
+untracked = "…"
+```
+
+## 区切りと埋め文字
+
+`separator` は項目の間に入る文字列です。
+
+`fill` は 1 行目の左右の間を埋める文字列です。
+既定値は空白で、`fill = "─"` のように指定すると左右の間に線を引けます。
+`fill_format` の `$fill` 以外の部分を除いた幅を `fill` の繰り返しで埋め、繰り返しに足りない残りは空白で埋めます。
+右側を表示しない場合は線も引きません。
+
+```toml
+fill = "─"
+fill_format = " %F{8}$fill%f "
+```
+
+## Powerline
+
+表示項目のテーブルに背景色 `bg` を指定すると、その項目を Powerline 風のセグメントとして描きます。
+ツールは `[tool]` か、`[rust]` のようなツールごとのテーブルの `bg` を使います。
+左側と入力行では `left_divider`（既定値 `"\ue0b0"`）、右側では `right_divider`（既定値 `"\ue0b2"`）を、隣の背景色との境目に描きます。
+`left_divider` と `right_divider` は最上位のキーとして書きます。
+背景色を指定しない項目との間には `separator` を入れます。
+区切りの記号を表示するには Nerd Font などの Powerline 記号を含むフォントが必要です。
+
+```toml
+[dir]
+format = " %F{black}$path%f "
+bg = "blue"
+
+[git]
+format = " %F{black}\ue0a0 $branch%f$status "
+status_format = " %F{black}$flags%f"
+bg = "green"
+
+[tool]
+format = " %F{black}$name $version%f "
+bg = "yellow"
+```
+
+## 既定の設定
+
+次の内容は、設定ファイルがない場合の既定値と同じです。
+背景色の `bg` と、`[rust]` の `format` のようなツールごとの書式には既定値がありません。
+指定した場合だけ使います。
+
+```toml
+left = ["dir", "git"]
+right = ["tools"]
+input = ["arrow"]
+add_newline = true
+separator = " "
+fill = " "
+fill_format = "$fill"
+left_divider = "\ue0b0"
+right_divider = "\ue0b2"
+
+[dir]
+depth = 3
+repo = true
+format = "%B%F{cyan}$path%f%b$lock"
+lock_format = " %F{red}\ue0a2%f"
+
+[git]
+format = "%B%F{magenta}git:$branch%f%b$status"
+status_format = " %B%F{red}[$flags]%f%b"
+
+[git.symbols]
+ahead = "⇡"
+behind = "⇣"
+diverged = "⇕"
+stash = "$"
+conflict = "="
+deleted = "✘"
+renamed = "»"
+modified = "!"
+staged = "+"
+untracked = "?"
+
+[tool]
+format = "%B%F{yellow}$name v$version%f%b"
+
+[venv]
+format = "%F{green}$name%f"
+
+[arrow]
+format = "%B%F{green}❯%f%b"
+error_format = "%B%F{red}❯%f%b"
+```
+
+## zsh の変数で設定する
+
+設定ファイルの代わりに、`.zshrc` で zsh の変数を設定しても同じ設定ができます。
+最上位のキーは `YAMATO_<キー>`、テーブル内のキーは `YAMATO_<テーブル>_<キー>` の変数になります。
+`[git.symbols]` は連想配列 `YAMATO_GIT_SYMBOLS` になります。
+変数は設定ファイルより優先します。
+
+```zsh
+YAMATO_RIGHT=(node python rust venv)
+YAMATO_DIR_DEPTH=2
+typeset -A YAMATO_GIT_SYMBOLS=(modified '*')
+source ~/.yamato/yamato.plugin.zsh
+```
+
+書式の変数は、プラグインを読み込んだ後に変更しても次の描画から反映します。
