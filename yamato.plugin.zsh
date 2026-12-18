@@ -132,6 +132,7 @@ _yamato_defaults() {
   ((${+YAMATO_INPUT})) || typeset -ga YAMATO_INPUT=(arrow)
   typeset -gi YAMATO_DIR_DEPTH=${YAMATO_DIR_DEPTH-3}
   typeset -gi YAMATO_DIR_REPO=${YAMATO_DIR_REPO-1}
+  typeset -gi YAMATO_ADD_NEWLINE=${YAMATO_ADD_NEWLINE-1}
   # Formats are prompt strings. Each $name is replaced by an escaped value.
   typeset -g YAMATO_DIR_FORMAT=${YAMATO_DIR_FORMAT-'%B%F{cyan}$path%f%b$lock'}
   typeset -g YAMATO_DIR_LOCK_FORMAT=${YAMATO_DIR_LOCK_FORMAT-' %F{red}%f'}
@@ -577,6 +578,8 @@ _yamato_layout() {
   fi
   REPLY=$input
   [[ -z $left ]] || REPLY=$left$'\n'$input
+  # A blank line keeps prompts apart, even after repeated empty Enter.
+  ((! YAMATO_ADD_NEWLINE)) || REPLY=$'\n'$REPLY
   [[ ! -o promptbang ]] || REPLY=${REPLY//\!/!!}
   _yamato_display=$REPLY
   # With prompt_subst, only a fixed parameter reference enters the prompt
