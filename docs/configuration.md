@@ -75,6 +75,9 @@ input = ["arrow"]
   `depth = 0` にすると省略しません。
   `git` が有効でリポジトリのルートが分かると、ルート名からのパスに切り替えます。
   この切り替えは `[dir]` の `repo = false` で無効にできます。
+  階層数やリポジトリのルートでパスの先頭を省いたときは、`[dir]` の `truncation_prefix` をパスの前に付けます。
+  `truncation_prefix = ".../"` とすると `.../hoge/fuga/piyo` のように表示します。
+  この文字列は書式として解釈せず、そのまま表示します。
   書き込みできない場所には鍵の記号を付けます。
 - `git` はブランチ名、または detached HEAD のコミット ID の先頭 7 桁を表示します。
   変更状態は [Git の状態の記号](#git-の状態の記号) で示します。
@@ -201,6 +204,7 @@ right_divider = "\ue0b2"
 [dir]
 depth = 3
 repo = true
+truncation_prefix = ""
 format = "%B%F{cyan}$path%f%b$lock"
 lock_format = " %F{red}\ue0a2%f"
 

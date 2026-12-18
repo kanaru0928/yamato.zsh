@@ -78,6 +78,38 @@ cd "$ZDOTDIR/project"
 }
 
 #[test]
+fn truncation_prefix_marks_only_shortened_paths() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_BIN=/nonexistent
+YAMATO_DIR_DEPTH=1
+YAMATO_DIR_TRUNCATION_PREFIX='.../'
+mkdir "$ZDOTDIR/project"
+cd "$ZDOTDIR/project"
+"#,
+    );
+    assert!(p.initial.ends_with(".../project\r\n"), "{:?}", p.initial);
+    p.send("cd /\r");
+    p.expect(&format!("\r\n/\r\n{ARROW}"));
+}
+
+#[test]
+fn truncation_prefix_marks_repository_paths() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_DIR_DEPTH=0
+YAMATO_DIR_TRUNCATION_PREFIX='.../'
+mkdir -p "$ZDOTDIR/project/src"
+cd "$ZDOTDIR/project"
+git init -q -b main
+cd src
+"#,
+    );
+    assert!(!p.initial.contains(".../"), "{:?}", p.initial);
+    p.expect(&format!(".../project/src git:main\r\n{ARROW}"));
+}
+
+#[test]
 fn narrow_header_drops_tools_and_never_wraps() {
     let mut p = Prompt::real(
         r#"
