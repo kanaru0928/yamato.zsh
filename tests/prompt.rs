@@ -47,16 +47,28 @@ struct Prompt {
 
 impl Prompt {
     fn start(delay: u64, ttl: u64, child: Option<&str>, extra: &str) -> Self {
-        Self::launch(delay, ttl, Some(child.unwrap_or("dummy")), extra, None)
+        Self::launch(
+            delay,
+            ttl,
+            Some(child.unwrap_or("dummy")),
+            extra,
+            None,
+            false,
+        )
+    }
+
+    /// Paints the prompt while the rest of the startup files run.
+    fn instant(delay: u64, extra: &str) -> Self {
+        Self::launch(delay, 5000, Some("dummy"), extra, None, true)
     }
 
     fn real(extra: &str) -> Self {
-        Self::launch(0, 0, None, extra, None)
+        Self::launch(0, 0, None, extra, None, false)
     }
 
     /// Uses `home` as HOME, where yamato.toml and the generated script live.
     fn configured(home: &Path, extra: &str) -> Self {
-        Self::launch(0, 0, None, extra, Some(home))
+        Self::launch(0, 0, None, extra, Some(home), false)
     }
 
     fn launch(
@@ -65,6 +77,7 @@ impl Prompt {
         child: Option<&str>,
         extra: &str,
         config: Option<&Path>,
+        instant: bool,
     ) -> Self {
         let home = tempfile::tempdir().unwrap();
         let layout = if child.is_some() {
@@ -107,6 +120,9 @@ impl Prompt {
         command.env("YAMATO_CACHE_DIR", config.join("cache"));
         command.env("YAMATO_DUMMY_DELAY_MS", delay.to_string());
         command.env("YAMATO_DUMMY_TTL_MS", ttl.to_string());
+        if instant {
+            command.env("YAMATO_INSTANT", "1");
+        }
         let started = Instant::now();
         let pair = native_pty_system()
             .openpty(PtySize {
@@ -275,6 +291,30 @@ fn cold_start_and_edit() {
     p.snapshot("2,1,stale,1,0,");
     p.expect(&format!("dummy:2 {ARROW}"));
     p.snapshot("2,1,final,2,0,");
+}
+
+#[test]
+fn instant_prompt_paints_before_startup_files_finish() {
+    let mut p = Prompt::instant(100, "\nsleep 0.5\nprint init-out\nprint init-err >&2\n");
+    assert!(p.started.elapsed() < Duration::from_millis(500));
+    // Keys typed before the line editor starts become its input.
+    p.send("ec");
+    // The paint and the partial-line mark after it are erased first.
+    assert!(p.expect("init-out\r\n").ends_with("\x1b[2A\r\x1b[J"));
+    p.expect("init-err\r\n");
+    // The dummy backend may miss the 10ms wait for "ready" during startup,
+    // so the value may also arrive after the first paint.
+    p.expect(&format!("dummy:1 {ARROW}"));
+    p.snapshot("1,1,final,1,2,ec");
+    p.send("\x15zsh -ic 'print -r -- nested-''ok'\r");
+    p.expect("nested-ok\r\n");
+}
+
+#[test]
+fn instant_prompt_refetches_after_startup_changes_path() {
+    let mut p = Prompt::instant(100, "\nsleep 0.3\nPATH=/yamato-test:$PATH\n");
+    assert!(!p.expect(&format!("dummy:2 {ARROW}")).contains("dummy:1"));
+    p.snapshot("2,2,final,2,0,");
 }
 
 #[test]
