@@ -270,3 +270,29 @@ PATH="$ZDOTDIR/bin:$PATH"
         }
     }
 }
+
+#[test]
+fn blank_line_precedes_each_prompt_unless_disabled() {
+    for (setting, header) in [
+        ("", "\n\nproject\n❯ "),
+        ("YAMATO_ADD_NEWLINE=0", "\nproject\n❯ "),
+    ] {
+        let mut p = Prompt::real(&format!(
+            r#"
+# PROMPT_SP would hide its mark by overwriting it, out of reach of visible().
+unsetopt prompt_sp
+YAMATO_BIN=/nonexistent
+YAMATO_DIR_DEPTH=1
+{setting}
+mkdir "$ZDOTDIR/project"
+cd "$ZDOTDIR/project"
+"#
+        ));
+        for _ in 0..2 {
+            p.send("\r");
+            let output = visible(&p.expect(ARROW)).replace('\r', "") + ARROW;
+            assert!(output.ends_with(header), "{setting:?}: {output:?}");
+            assert!(!output.ends_with(&format!("\n{header}")), "{output:?}");
+        }
+    }
+}
