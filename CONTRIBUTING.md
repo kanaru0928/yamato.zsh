@@ -72,6 +72,12 @@ cargo test --release --test prompt benchmark_config -- --ignored --nocapture
 
 設定ファイルがない場合と、変換済みの設定ファイルがある場合で、それぞれ zsh を 30 回起動して初回表示までの時間を比べます。
 
+`plugin/**`、`*.zsh`、`*.rs` を変更すると、Benchmark workflow がこの 2 つのベンチマークを CI で実行します。
+`main` への push では、[github-action-benchmark](https://github.com/benchmark-action/github-action-benchmark) が各項目の p50 と p95 を `gh-pages` ブランチの `dev/bench` に記録し、GitHub Pages のグラフで推移を見られます。
+PR では、`main` の最新の記録と比べた比率を Job Summary に出します。
+PR からは記録を更新せず、劣化しても CI は失敗しません。
+共有のランナーで測るので計測値はぶれやすく、数倍の劣化を見つける程度の精度です。
+
 ## リリース
 
 `main` にマージしたコミットが Rust のコードや Cargo の設定、zsh スクリプトを変更していると、Release workflow が自動で実行されます。
