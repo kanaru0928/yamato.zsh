@@ -105,6 +105,7 @@ YAMATO_RIGHT=(tools)
 YAMATO_INPUT=(arrow)
 YAMATO_DIR_DEPTH=3
 YAMATO_DIR_REPO=1
+YAMATO_ADD_NEWLINE=1
 ```
 
 - `dir` はホームを `~` で表し、末尾から指定した階層数を表示します。
@@ -130,6 +131,10 @@ YAMATO_DIR_REPO=1
 右側は端末の表示幅に合わせ、右端に 1 桁の余裕を残します。
 左右が重なる場合は右側を省き、それでも収まらない場合は左側の先頭を切り詰めます。
 端末幅の変更は ZLE の再描画時に反映します。
+
+プロンプトの先頭には、前の出力と区切る空行を入れます。
+シェル起動直後や画面を消去した直後のプロンプトにも入れます。
+`YAMATO_ADD_NEWLINE=0`、または設定ファイルの `add_newline = false` で空行を省けます。
 
 ## 見た目
 
