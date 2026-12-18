@@ -249,6 +249,57 @@ zsh はプラグインの読み込み時にこのスクリプトを読みます�
 設定ファイルを読めない場合は、前回のスクリプトを残します。
 設定ファイルがなくなると、スクリプトを削除します。
 
+### 既定の設定
+
+次の内容は、設定ファイルがない場合の既定値と同じです。
+変えたいキーだけを書けば、書かなかったキーには既定値が入ります。
+背景色の `bg` と、`[rust]` の `format` のようなツールごとの書式には既定値がありません。
+指定した場合だけ使います。
+
+```toml
+left = ["dir", "git"]
+right = ["tools"]
+input = ["arrow"]
+add_newline = true
+separator = " "
+fill = " "
+fill_format = "$fill"
+left_divider = "\ue0b0"
+right_divider = "\ue0b2"
+
+[dir]
+depth = 3
+repo = true
+format = "%B%F{cyan}$path%f%b$lock"
+lock_format = " %F{red}\ue0a2%f"
+
+[git]
+format = "%B%F{magenta}git:$branch%f%b$status"
+status_format = " %B%F{red}[$flags]%f%b"
+
+[git.symbols]
+ahead = "⇡"
+behind = "⇣"
+diverged = "⇕"
+stash = "$"
+conflict = "="
+deleted = "✘"
+renamed = "»"
+modified = "!"
+staged = "+"
+untracked = "?"
+
+[tool]
+format = "%B%F{yellow}$name v$version%f%b"
+
+[venv]
+format = "%F{green}$name%f"
+
+[arrow]
+format = "%B%F{green}❯%f%b"
+error_format = "%B%F{red}❯%f%b"
+```
+
 ## 取得と再検証
 
 ツールごとの識別名、判定ファイル、拡張子、実行コマンドは [ツール一覧](crates/yamato-core/src/catalog.rs) にあります。
