@@ -26,7 +26,6 @@ _yamato_locate() {
       REPLY=$file
       return 0
     fi
-    # With found, only report a binary that is already installed.
     [[ $1 != found ]] || return 1
     _yamato_bin=$file
     exec {fd}< <(zsh -f $_yamato_dir/install.zsh \

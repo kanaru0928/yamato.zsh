@@ -386,7 +386,6 @@ _yamato_locate() {
       REPLY=$file
       return 0
     fi
-    # With found, only report a binary that is already installed.
     [[ $1 != found ]] || return 1
     _yamato_bin=$file
     exec {fd}< <(zsh -f $_yamato_dir/install.zsh \
@@ -444,7 +443,6 @@ _yamato_instant() {
   if [[ -n ${YAMATO_BIN-} ]]; then
     REPLY=$YAMATO_BIN
   else
-    # A download waits until the line editor starts.
     _yamato_locate found || return 0
   fi
   if ! _yamato_same_context; then
@@ -453,7 +451,6 @@ _yamato_instant() {
     ((++_yamato_context))
   fi
   _yamato_connect $REPLY
-  # Only the line editor reads the backend later, so send the request now.
   local -F deadline=$((EPOCHREALTIME + 0.01)) left
   while ((_yamato_fd >= 0)) && { ((! _yamato_ready)) || [[ -n $_yamato_outbound ]]; }; do
     left=$((deadline - EPOCHREALTIME))
@@ -472,7 +469,7 @@ _yamato_instant_finish() {
   # Before precmd, zsh marks the partial line after the arrow, which leaves
   # the cursor on the next line.
   [[ ! -o promptcr || ! -o promptsp ]] || ((++lines))
-  # \e[0A still moves up one line on some terminals.
+  # \e[0A would still move up one line.
   ((! lines)) || print -rn -- $'\r\e['$lines'A'
   print -rn -- $'\r\e[J'
   if [[ -s $_yamato_instant_file ]]; then
