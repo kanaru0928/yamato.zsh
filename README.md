@@ -96,6 +96,7 @@ source ./yamato.plugin.zsh
 
 設定ファイルは不要です。
 次の既定値はプラグインを読み込む前に zsh で変更できます。
+[設定ファイル](#設定ファイル) でも同じ設定を書けます。
 配列内の順序が表示順になり、空配列でその位置の表示を省けます。
 
 ```zsh
@@ -190,6 +191,41 @@ YAMATO_TOOL_FORMAT=' %F{black}$name $version%f '
 YAMATO_TOOL_BG=yellow
 ```
 
+## 設定ファイル
+
+zsh の変数の代わりに、TOML の設定ファイルを使えます。
+次の順に探し、最初に見つかった 1 つだけを読みます。
+
+1. `$HOME/yamato.toml`
+2. `$HOME/.config/yamato/yamato.toml`
+
+最上位のキーは `YAMATO_<キー>`、テーブル内のキーは `YAMATO_<テーブル>_<キー>` の変数になります。
+`[git.symbols]` のような 2 段目のテーブルは、連想配列 `YAMATO_GIT_SYMBOLS` になります。
+値には文字列、整数、真偽値、文字列の配列を使えます。
+プラグインを読み込む前に設定した変数は、設定ファイルより優先します。
+
+```toml
+left = ["dir", "git"]
+right = ["tools"]
+separator = " "
+
+[dir]
+depth = 3
+format = "%B%F{cyan}$path%f%b$lock"
+
+[git.symbols]
+modified = "*"
+
+[rust]
+format = "%F{red}\ue7a8 $version%f"
+```
+
+起動を遅らせないよう、zsh は TOML を読みません。
+バックエンドが起動後に裏で設定ファイルを読み、zsh 用のスクリプト `${YAMATO_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/yamato}/config.zsh` に変換します。
+zsh はプラグインの読み込み時にこのスクリプトを読むので、設定ファイルの変更は次に起動したシェルから反映します。
+設定ファイルを読めない場合は、前回のスクリプトを残します。
+設定ファイルがなくなると、スクリプトを削除します。
+
 ## 取得と再検証
 
 ツールごとの識別名、判定ファイル、拡張子、実行コマンドは [ツール一覧](crates/yamato-core/src/catalog.rs) にあります。
@@ -258,6 +294,14 @@ cargo test --release --test prompt benchmark_prompt -- --ignored --nocapture
 ```
 
 80 桁の PTY で zsh を 30 回起動し、各回の初回表示、最初のキーのエコー、Git と Rust がそろうまでの時間、空 Enter 100 回の合計時間を測ります。
+
+設定ファイルによる起動時間の変化は、次のコマンドで測ります。
+
+```sh
+cargo test --release --test prompt benchmark_config -- --ignored --nocapture
+```
+
+設定ファイルがない場合と、変換済みの設定ファイルがある場合で、それぞれ zsh を 30 回起動して初回表示までの時間を比べます。
 
 ## リリース
 
