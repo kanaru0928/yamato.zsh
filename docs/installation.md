@@ -1,7 +1,7 @@
 # インストール
 
 プラグインマネージャごとの読み込み方は [README](../README.md#インストール) にあります。
-ここでは、バックエンドの取得と、読み込みを速くする `zcompile` について説明します。
+ここでは、バックエンドの取得、先行表示を使う場合の読み込み方、読み込みを速くする `zcompile` について説明します。
 
 ## バックエンドの取得
 
@@ -15,6 +15,37 @@
 
 ```zsh
 YAMATO_BIN=/path/to/yamato
+source ~/.yamato/yamato.plugin.zsh
+```
+
+## 先行表示を使う場合
+
+[先行表示](configuration.md#起動中の先行表示) を有効にした場合は、プラグインマネージャの設定はそのままにして、`.zshrc` の先頭でもプラグインを読み込みます。
+マネージャが後からもう一度読み込んでも、2 回目は何もしません。
+
+### sheldon
+
+sheldon がリポジトリを取得するまではファイルがないので、ある場合だけ読み込みます。
+
+```zsh
+# .zshrc の先頭
+yamato=${SHELDON_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/sheldon}/repos/github.com/kanaru0928/yamato.zsh/yamato.plugin.zsh
+[[ -r $yamato ]] && source $yamato
+```
+
+### oh-my-zsh
+
+```zsh
+# .zshrc の先頭
+source "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/yamato/yamato.plugin.zsh"
+```
+
+### 手動
+
+`.zshrc` の末尾ではなく先頭に書きます。
+
+```zsh
+# .zshrc の先頭
 source ~/.yamato/yamato.plugin.zsh
 ```
 
