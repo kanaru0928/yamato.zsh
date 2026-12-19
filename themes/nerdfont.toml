@@ -1,5 +1,3 @@
-# Nerd Font: 既定の配色に Nerd Font のアイコンを加える。背景色は使わない。
-
 [dir]
 format = "%B%F{cyan}\uf07b $path%f%b$lock"
 lock_format = " %F{red}\uf023%f"

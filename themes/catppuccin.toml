@@ -1,6 +1,3 @@
-# Catppuccin Mocha: Powerline 風のセグメントを Catppuccin Mocha の配色で描く。
-# 24 bit 色に対応した端末と、Nerd Font などの Powerline 記号を含むフォントが必要。
-
 [dir]
 format = " %F{#1e1e2e}$path%f$lock "
 lock_format = " %F{#1e1e2e}\uf023%f"
