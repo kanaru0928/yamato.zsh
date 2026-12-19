@@ -241,8 +241,6 @@ _yamato_preexec() {
   _yamato_expires=()
 }
 
-# Rebuild the lists only when the configured items change. Moving an
-# item between rows without changing their combined order is layout-only.
 _yamato_select_items() {
   local item
   _yamato_enabled=()
@@ -262,8 +260,6 @@ _yamato_same_context() {
     _yamato_current_items="${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}"
     _yamato_select_items
   fi
-  # This runs both before drawing and at line-init. Expand the fields in
-  # one pass, preserving the difference between an unset and an empty value.
   local -a fields=(
     "$PWD" "PATH${PATH+=$PATH}" "HOME${HOME+=$HOME}"
     "VIRTUAL_ENV${VIRTUAL_ENV+=$VIRTUAL_ENV}" "RUSTUP_TOOLCHAIN${RUSTUP_TOOLCHAIN+=$RUSTUP_TOOLCHAIN}"
@@ -681,8 +677,7 @@ typeset -gi _yamato_columns=0
 typeset -ga _yamato_tool_settings
 typeset -g _yamato_tool_fields
 
-# Freeze the time for redraws. zsh/datetime may not be loaded yet on
-# the first prompt, in which case there is no second to cache against.
+# EPOCHSECONDS may be unset before zsh/datetime loads.
 _yamato_clock() {
   local second=$EPOCHSECONDS clock='%D{%H:%M:%S}'
   local stamp="$second:${+TZ}:$TZ"
@@ -693,7 +688,6 @@ _yamato_clock() {
   _yamato_time=$_yamato_cached_time
 }
 
-# Tool-specific overrides are the only setting names determined at runtime.
 _yamato_tool_keys() {
   local field name
   _yamato_tool_fields=$_yamato_value[tools]
@@ -718,8 +712,6 @@ _yamato_layout() {
   # Empty Enter repeats the same inputs, so reuse the last prompt for them.
   local key=$1$'\1'$COLUMNS$'\1'$_yamato_status$'\1'$options[promptpercent]
   key+=$options[promptbang]$options[promptsubst]
-  # Read live settings directly, including changes made by hooks/widgets.
-  # Scanning and sorting every YAMATO_* parameter costs a pass per Enter.
   local -a settings=(
     "${(j: :)YAMATO_LEFT}" "${(j: :)YAMATO_RIGHT}" "${(j: :)YAMATO_INPUT}"
     "$YAMATO_SEPARATOR" "$YAMATO_FILL" "$YAMATO_FILL_FORMAT" "$YAMATO_ADD_NEWLINE"

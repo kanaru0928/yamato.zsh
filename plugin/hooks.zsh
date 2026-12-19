@@ -32,8 +32,6 @@ _yamato_preexec() {
   _yamato_expires=()
 }
 
-# Rebuild the lists only when the configured items change. Moving an
-# item between rows without changing their combined order is layout-only.
 _yamato_select_items() {
   local item
   _yamato_enabled=()
@@ -58,8 +56,6 @@ _yamato_check_items() {
 # NAME= sets an empty value. A second NUL terminates the complete request.
 _yamato_same_context() {
   _yamato_check_items
-  # This runs both before drawing and at line-init. Expand the fields in
-  # one pass, preserving the difference between an unset and an empty value.
   local -a fields=(
     "$PWD" "PATH${PATH+=$PATH}" "HOME${HOME+=$HOME}"
     "VIRTUAL_ENV${VIRTUAL_ENV+=$VIRTUAL_ENV}" "RUSTUP_TOOLCHAIN${RUSTUP_TOOLCHAIN+=$RUSTUP_TOOLCHAIN}"
