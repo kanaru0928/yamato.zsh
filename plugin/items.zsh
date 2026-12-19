@@ -65,6 +65,21 @@ _yamato_sections() {
   else
     _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_FORMAT"
   fi
+  local os=$OSTYPE symbol
+  case $OSTYPE in
+    darwin*) os=macOS symbol=$'\uf179' ;;
+    linux*) os=Linux symbol=$'\uf17c' ;;
+    *) symbol=$os ;;
+  esac
+  _yamato_add os "$YAMATO_OS_BG" "$YAMATO_OS_FORMAT" name=$os symbol=$symbol
+  _yamato_add time "$YAMATO_TIME_BG" "$YAMATO_TIME_FORMAT" time=$_yamato_time
+  if [[ -n $profile$region ]]; then
+    local aws=${profile:-$region}
+    [[ -z $profile || -z $region ]] || aws+=" ($region)"
+    _yamato_add aws "$YAMATO_AWS_BG" "$YAMATO_AWS_FORMAT" name=$aws profile=$profile region=$region
+  fi
+  [[ -z $project ]] || _yamato_add gcloud "$YAMATO_GCLOUD_BG" "$YAMATO_GCLOUD_FORMAT" project=$project
+  [[ -z $subscription ]] || _yamato_add azure "$YAMATO_AZURE_BG" "$YAMATO_AZURE_FORMAT" subscription=$subscription
   [[ -z ${VIRTUAL_ENV-} ]] || _yamato_add venv "$YAMATO_VENV_BG" "$YAMATO_VENV_FORMAT" name=${VIRTUAL_ENV:t}
   return 0
 }

@@ -127,8 +127,8 @@ typeset -gi _yamato_reload=0
 
 _yamato_defaults() {
   # Layout and presentation are local, including the very first prompt.
-  ((${+YAMATO_LEFT})) || typeset -ga YAMATO_LEFT=(dir git)
-  ((${+YAMATO_RIGHT})) || typeset -ga YAMATO_RIGHT=(tools)
+  ((${+YAMATO_LEFT})) || typeset -ga YAMATO_LEFT=(os dir git)
+  ((${+YAMATO_RIGHT})) || typeset -ga YAMATO_RIGHT=(tools aws gcloud azure time)
   ((${+YAMATO_INPUT})) || typeset -ga YAMATO_INPUT=(arrow)
   typeset -gi YAMATO_DIR_DEPTH=${YAMATO_DIR_DEPTH-3}
   typeset -gi YAMATO_DIR_REPO=${YAMATO_DIR_REPO-1}
@@ -141,6 +141,11 @@ _yamato_defaults() {
   typeset -g YAMATO_GIT_STATUS_FORMAT=${YAMATO_GIT_STATUS_FORMAT-' %B%F{red}[$flags]%f%b'}
   typeset -g YAMATO_TOOL_FORMAT=${YAMATO_TOOL_FORMAT-'%B%F{yellow}$name v$version%f%b'}
   typeset -g YAMATO_VENV_FORMAT=${YAMATO_VENV_FORMAT-'%F{green}$name%f'}
+  typeset -g YAMATO_OS_FORMAT=${YAMATO_OS_FORMAT-'$name'}
+  typeset -g YAMATO_TIME_FORMAT=${YAMATO_TIME_FORMAT-'$time'}
+  typeset -g YAMATO_AWS_FORMAT=${YAMATO_AWS_FORMAT-'%F{yellow}aws:$name%f'}
+  typeset -g YAMATO_GCLOUD_FORMAT=${YAMATO_GCLOUD_FORMAT-'%F{blue}gcp:$project%f'}
+  typeset -g YAMATO_AZURE_FORMAT=${YAMATO_AZURE_FORMAT-'%F{cyan}azure:$subscription%f'}
   typeset -g YAMATO_ARROW_FORMAT=${YAMATO_ARROW_FORMAT-'%B%F{green}❯%f%b'}
   typeset -g YAMATO_ARROW_ERROR_FORMAT=${YAMATO_ARROW_ERROR_FORMAT-'%B%F{red}❯%f%b'}
   typeset -g YAMATO_SEPARATOR=${YAMATO_SEPARATOR-' '}
@@ -201,6 +206,7 @@ _yamato_add() {
   [[ ! -o promptpercent ]] || bgs[$key]=$bg
 }
 
+typeset -g _yamato_time
 typeset -g _yamato_segment _yamato_base_prompt
 typeset -g _yamato_env _yamato_items _yamato_current_env _yamato_current_items
 typeset -ga _yamato_env_names=(
@@ -256,6 +262,8 @@ _yamato_precmd() {
   emulate -L zsh
   ((_yamato_instant_out < 0)) || _yamato_instant_finish
   ((! _yamato_reload)) || _yamato_load_config
+  local clock='%D{%H:%M:%S}'
+  _yamato_time=${(%)clock}
   _yamato_new_prompt=1
   _yamato_prompt_checked=0
   _yamato_suppress_value=0
@@ -431,6 +439,8 @@ _yamato_instant() {
   setopt noclobber
   { exec {fd}>$file; } 2>/dev/null || return 0
   unsetopt noclobber
+  local clock='%D{%H:%M:%S}'
+  _yamato_time=${(%)clock}
   _yamato_layout local
   REPLY=${(%%)_yamato_next}
   print -rn -- $REPLY
@@ -553,6 +563,21 @@ _yamato_sections() {
   else
     _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_FORMAT"
   fi
+  local os=$OSTYPE symbol
+  case $OSTYPE in
+    darwin*) os=macOS symbol=$'\uf179' ;;
+    linux*) os=Linux symbol=$'\uf17c' ;;
+    *) symbol=$os ;;
+  esac
+  _yamato_add os "$YAMATO_OS_BG" "$YAMATO_OS_FORMAT" name=$os symbol=$symbol
+  _yamato_add time "$YAMATO_TIME_BG" "$YAMATO_TIME_FORMAT" time=$_yamato_time
+  if [[ -n $profile$region ]]; then
+    local aws=${profile:-$region}
+    [[ -z $profile || -z $region ]] || aws+=" ($region)"
+    _yamato_add aws "$YAMATO_AWS_BG" "$YAMATO_AWS_FORMAT" name=$aws profile=$profile region=$region
+  fi
+  [[ -z $project ]] || _yamato_add gcloud "$YAMATO_GCLOUD_BG" "$YAMATO_GCLOUD_FORMAT" project=$project
+  [[ -z $subscription ]] || _yamato_add azure "$YAMATO_AZURE_BG" "$YAMATO_AZURE_FORMAT" subscription=$subscription
   [[ -z ${VIRTUAL_ENV-} ]] || _yamato_add venv "$YAMATO_VENV_BG" "$YAMATO_VENV_FORMAT" name=${VIRTUAL_ENV:t}
   return 0
 }
@@ -626,6 +651,9 @@ _yamato_layout() {
   # Empty Enter repeats the same inputs, so reuse the last prompt for them.
   local key=$1$'\1'$COLUMNS$'\1'$_yamato_status$'\1'$options[promptpercent]
   key+=$options[promptbang]$options[promptsubst]$'\1'${(%):-%~}$'\1'${VIRTUAL_ENV-}
+  local profile=${AWS_PROFILE-} region=${AWS_REGION:-${AWS_DEFAULT_REGION-}}
+  local project=${CLOUDSDK_CORE_PROJECT:-${GOOGLE_CLOUD_PROJECT-}} subscription=${AZURE_SUBSCRIPTION_ID-}
+  key+=$'\1'$_yamato_time$'\1'$OSTYPE$'\1'$profile$'\1'$region$'\1'$project$'\1'$subscription
   key+=$'\1'$_yamato_value[directory]$'\1'$_yamato_value[tools]
   for name in ${(ko)parameters[(I)YAMATO_*]}; do
     key+=$'\1'$name=${(Pkvj:\2:)name}

@@ -1,3 +1,4 @@
+typeset -g _yamato_time
 typeset -g _yamato_segment _yamato_base_prompt
 typeset -g _yamato_env _yamato_items _yamato_current_env _yamato_current_items
 typeset -ga _yamato_env_names=(
@@ -53,6 +54,8 @@ _yamato_precmd() {
   emulate -L zsh
   ((_yamato_instant_out < 0)) || _yamato_instant_finish
   ((! _yamato_reload)) || _yamato_load_config
+  local clock='%D{%H:%M:%S}'
+  _yamato_time=${(%)clock}
   _yamato_new_prompt=1
   _yamato_prompt_checked=0
   _yamato_suppress_value=0

@@ -14,6 +14,9 @@ _yamato_layout() {
   # Empty Enter repeats the same inputs, so reuse the last prompt for them.
   local key=$1$'\1'$COLUMNS$'\1'$_yamato_status$'\1'$options[promptpercent]
   key+=$options[promptbang]$options[promptsubst]$'\1'${(%):-%~}$'\1'${VIRTUAL_ENV-}
+  local profile=${AWS_PROFILE-} region=${AWS_REGION:-${AWS_DEFAULT_REGION-}}
+  local project=${CLOUDSDK_CORE_PROJECT:-${GOOGLE_CLOUD_PROJECT-}} subscription=${AZURE_SUBSCRIPTION_ID-}
+  key+=$'\1'$_yamato_time$'\1'$OSTYPE$'\1'$profile$'\1'$region$'\1'$project$'\1'$subscription
   key+=$'\1'$_yamato_value[directory]$'\1'$_yamato_value[tools]
   for name in ${(ko)parameters[(I)YAMATO_*]}; do
     key+=$'\1'$name=${(Pkvj:\2:)name}

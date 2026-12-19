@@ -15,6 +15,8 @@ _yamato_instant() {
   setopt noclobber
   { exec {fd}>$file; } 2>/dev/null || return 0
   unsetopt noclobber
+  local clock='%D{%H:%M:%S}'
+  _yamato_time=${(%)clock}
   _yamato_layout local
   REPLY=${(%%)_yamato_next}
   print -rn -- $REPLY
