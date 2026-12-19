@@ -72,6 +72,7 @@ theme = "~/.yamato/themes/dracula.toml"
 ### catppuccin、tokyonight、dracula
 
 `powerline` と同じ構成で、各配色の色を使います。
+ツールは `nerdfont` と同じく、`rust`、`node`、`python`、`go`、`ruby`、`java`、`php`、`swift` の名前の代わりにアイコンを表示します。
 セグメントの文字には各配色の背景色を使い、矢印は成功時に緑、失敗時に赤で描きます。
 
 | 表示項目 | Catppuccin Mocha | Tokyo Night | Dracula |
