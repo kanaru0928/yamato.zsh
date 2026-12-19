@@ -3,7 +3,8 @@
 //! A top-level key `left` becomes `YAMATO_LEFT`, a key `format` in `[dir]`
 //! becomes `YAMATO_DIR_FORMAT`, and a table such as `[git.symbols]` becomes
 //! the associative array `YAMATO_GIT_SYMBOLS`. Variables already set in the
-//! shell take precedence over the file.
+//! shell take precedence over the file. A top-level `theme` names another
+//! file whose keys the configuration file overrides.
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -20,10 +21,53 @@ pub fn find(home: &Path) -> Option<PathBuf> {
     .find(|path| path.is_file())
 }
 
-pub fn render(text: &str) -> Result<String, String> {
-    let table: Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+/// Reads the configuration file at `path` and the theme it names. A theme
+/// without `/` is a file in the themes directory; a path is relative to the
+/// configuration file, and `~/` to `home`. Keys in the configuration file
+/// override the theme's, and tables merge key by key. A theme does not
+/// name another theme.
+pub fn load(home: &Path, path: &Path) -> Result<Table, String> {
+    let mut table = read(path)?;
+    let Some(theme) = table.remove("theme") else {
+        return Ok(table);
+    };
+    let name = theme.as_str().ok_or("theme: expected a string")?;
+    let theme = if let Some(rest) = name.strip_prefix("~/") {
+        home.join(rest)
+    } else if name.contains('/') {
+        path.parent().unwrap_or(Path::new("")).join(name)
+    } else {
+        home.join(format!(".config/yamato/themes/{name}.toml"))
+    };
+    let mut base = read(&theme)?;
+    base.remove("theme");
+    merge(&mut base, table);
+    Ok(base)
+}
+
+fn read(path: &Path) -> Result<Table, String> {
+    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    parse(&text)
+}
+
+fn parse(text: &str) -> Result<Table, String> {
+    text.parse().map_err(|e: toml::de::Error| e.to_string())
+}
+
+fn merge(base: &mut Table, top: Table) {
+    for (key, value) in top {
+        match (base.get_mut(&key), value) {
+            (Some(Value::Table(base)), Value::Table(top)) => merge(base, top),
+            (_, value) => {
+                base.insert(key, value);
+            }
+        }
+    }
+}
+
+pub fn render(table: &Table) -> Result<String, String> {
     let mut script = String::new();
-    for (key, value) in &table {
+    for (key, value) in table {
         let name = format!("YAMATO_{}", upper(key)?);
         match value {
             Value::Table(inner) => {
@@ -51,7 +95,8 @@ pub fn sync(home: &Path, output: &Path) -> io::Result<bool> {
             result => result.map(|()| true),
         };
     };
-    let script = render(&fs::read_to_string(path)?)
+    let script = load(home, &path)
+        .and_then(|table| render(&table))
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     if fs::read_to_string(output).is_ok_and(|old| old == script) {
         return Ok(false);
@@ -147,7 +192,8 @@ mod tests {
     #[test]
     fn tables_become_prefixed_variables() {
         let script = render(
-            r#"
+            &parse(
+                r#"
 left = ["dir", "git"]
 separator = " "
 [dir]
@@ -157,6 +203,8 @@ format = "%F{cyan}$path%f"
 [git.symbols]
 modified = "*"
 "#,
+            )
+            .unwrap(),
         )
         .unwrap();
         assert_eq!(
@@ -188,7 +236,7 @@ modified = "*"
             "x = \"\\u0000\"",
             "x = [",
         ] {
-            assert!(render(text).is_err(), "{text}");
+            assert!(parse(text).and_then(|t| render(&t)).is_err(), "{text}");
         }
     }
 
@@ -215,5 +263,38 @@ modified = "*"
         assert!(sync(home.path(), &output).unwrap());
         assert!(!output.exists());
         assert!(!sync(home.path(), &output).unwrap());
+    }
+
+    #[test]
+    fn configuration_overrides_theme() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join(".config/yamato");
+        fs::create_dir_all(dir.join("themes")).unwrap();
+        fs::write(
+            dir.join("themes/line.toml"),
+            "theme = 'other'\nseparator = '|'\n[dir]\nbg = 'blue'\nformat = 'theme'\n",
+        )
+        .unwrap();
+        let config = dir.join("yamato.toml");
+        let load = |text: &str| {
+            fs::write(&config, text).unwrap();
+            load(home.path(), &config)
+        };
+        let table = load("theme = 'line'\n[dir]\nformat = 'mine'\n").unwrap();
+        assert_eq!(
+            render(&table).unwrap(),
+            "((${+YAMATO_DIR_BG})) || typeset -g YAMATO_DIR_BG='blue'\n\
+             ((${+YAMATO_DIR_FORMAT})) || typeset -g YAMATO_DIR_FORMAT='mine'\n\
+             ((${+YAMATO_SEPARATOR})) || typeset -g YAMATO_SEPARATOR='|'\n"
+        );
+        for theme in ["'themes/line.toml'", "'~/.config/yamato/themes/line.toml'"] {
+            assert_eq!(
+                load(&format!("theme = {theme}")).unwrap()["separator"].as_str(),
+                Some("|")
+            );
+        }
+        for theme in ["'missing'", "1"] {
+            assert!(load(&format!("theme = {theme}")).is_err(), "{theme}");
+        }
     }
 }
