@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797697857775,
+  "lastUpdate": 1797698410360,
   "repoUrl": "https://github.com/kanaru0928/yamato.zsh",
   "entries": {
     "Prompt": [
@@ -83,6 +83,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "first arrow with config p95",
             "value": 4.97,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "kanaru0928@gmail.com",
+            "name": "Kanaru Azuma",
+            "username": "kanaru0928"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "98227d9ab0c5fb01e0481ac32c23c6266eb64a28",
+          "message": "Merge pull request #47 from kanaru0928/docs/benchmark-link\n\ndocs: README からベンチマーク結果へリンクし、actions を最新のメジャーバージョンに上げる",
+          "timestamp": "2026-12-20T01:38:54+09:00",
+          "tree_id": "4f9ef05669923d466071c6d463ad7802abbcfa32",
+          "url": "https://github.com/kanaru0928/yamato.zsh/commit/98227d9ab0c5fb01e0481ac32c23c6266eb64a28"
+        },
+        "date": 1797698410019,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "first arrow p50",
+            "value": 4.368,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow p95",
+            "value": 4.894,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p50",
+            "value": 1.149,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p95",
+            "value": 1.229,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p50",
+            "value": 17.6,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p95",
+            "value": 18.258,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p50",
+            "value": 33.459,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p95",
+            "value": 33.948,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p50",
+            "value": 4.052,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p95",
+            "value": 4.274,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p50",
+            "value": 4.124,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p95",
+            "value": 4.238,
             "unit": "ms"
           }
         ]
