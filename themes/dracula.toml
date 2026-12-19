@@ -1,0 +1,45 @@
+[dir]
+format = " %F{#282a36}$path%f$lock "
+lock_format = " %F{#282a36}\uf023%f"
+bg = "#bd93f9"
+
+[git]
+format = " %F{#282a36}\ue0a0 $branch%f$status "
+status_format = " %F{#282a36}$flags%f"
+bg = "#ff79c6"
+
+[tool]
+format = " %F{#282a36}$name $version%f "
+bg = "#f1fa8c"
+
+[rust]
+format = " %F{#282a36}\ue7a8 $version%f "
+
+[node]
+format = " %F{#282a36}\ue718 $version%f "
+
+[python]
+format = " %F{#282a36}\ue73c $version%f "
+
+[go]
+format = " %F{#282a36}\ue627 $version%f "
+
+[ruby]
+format = " %F{#282a36}\ue739 $version%f "
+
+[java]
+format = " %F{#282a36}\ue738 $version%f "
+
+[php]
+format = " %F{#282a36}\ue73d $version%f "
+
+[swift]
+format = " %F{#282a36}\ue755 $version%f "
+
+[venv]
+format = " %F{#282a36}$name%f "
+bg = "#50fa7b"
+
+[arrow]
+format = "%B%F{#50fa7b}❯%f%b"
+error_format = "%B%F{#ff5555}❯%f%b"

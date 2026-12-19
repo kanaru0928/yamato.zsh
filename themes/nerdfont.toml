@@ -1,0 +1,36 @@
+[dir]
+format = "%B%F{cyan}\uf07b $path%f%b$lock"
+lock_format = " %F{red}\uf023%f"
+
+[git]
+format = "%B%F{magenta}\ue0a0 $branch%f%b$status"
+
+[tool]
+format = "%B%F{yellow}$name v$version%f%b"
+
+[rust]
+format = "%B%F{red}\ue7a8 v$version%f%b"
+
+[node]
+format = "%B%F{green}\ue718 v$version%f%b"
+
+[python]
+format = "%B%F{yellow}\ue73c v$version%f%b"
+
+[go]
+format = "%B%F{cyan}\ue627 v$version%f%b"
+
+[ruby]
+format = "%B%F{red}\ue739 v$version%f%b"
+
+[java]
+format = "%B%F{red}\ue738 v$version%f%b"
+
+[php]
+format = "%B%F{blue}\ue73d v$version%f%b"
+
+[swift]
+format = "%B%F{red}\ue755 v$version%f%b"
+
+[venv]
+format = "%F{green}\ue73c $name%f"
