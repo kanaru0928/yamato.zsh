@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797704830010,
+  "lastUpdate": 1797705641954,
   "repoUrl": "https://github.com/kanaru0928/yamato.zsh",
   "entries": {
     "Prompt": [
@@ -503,6 +503,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "first arrow with config p95",
             "value": 7.36,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "kanaru0928@gmail.com",
+            "name": "Kanaru Azuma",
+            "username": "kanaru0928"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "245abdf7e45ff458563ac0297cf300e0d732dba1",
+          "message": "Merge pull request #56 from kanaru0928/fix/issue-55-fallback-display\n\nfix(plugin): フォールバック表示の OS と時刻に配色とアイコンを補う",
+          "timestamp": "2026-12-20T03:39:27+09:00",
+          "tree_id": "28899b3f7d0b9008c9c5e00098cb6e63840f76b2",
+          "url": "https://github.com/kanaru0928/yamato.zsh/commit/245abdf7e45ff458563ac0297cf300e0d732dba1"
+        },
+        "date": 1797705641481,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "first arrow p50",
+            "value": 4.587,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow p95",
+            "value": 4.939,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p50",
+            "value": 1.234,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p95",
+            "value": 1.282,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p50",
+            "value": 18.069,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p95",
+            "value": 18.524,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p50",
+            "value": 34.397,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p95",
+            "value": 35.109,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p50",
+            "value": 4.466,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p95",
+            "value": 4.735,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p50",
+            "value": 4.343,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p95",
+            "value": 4.419,
             "unit": "ms"
           }
         ]
