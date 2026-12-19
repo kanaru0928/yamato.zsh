@@ -22,7 +22,7 @@ jobs:
   benchmark:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-zsh
       # benchmark_prompt waits for the Rust version, so rustc must be on PATH.
       - name: Install Rust
@@ -30,7 +30,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           echo "version=$(rustc --version)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry/index
@@ -57,7 +57,7 @@ jobs:
             | if length == 0 then error("No benchmark results found.") else . end
           ' "$RUNNER_TEMP/output.txt" > "$RUNNER_TEMP/benchmark.json"
           cat "$RUNNER_TEMP/benchmark.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
         with:
           name: benchmark
@@ -82,8 +82,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: benchmark
           path: ${{ runner.temp }}
