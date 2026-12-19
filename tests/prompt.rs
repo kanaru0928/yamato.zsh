@@ -312,10 +312,57 @@ fn instant_prompt_paints_before_startup_files_finish() {
 }
 
 #[test]
-fn instant_prompt_refetches_after_startup_changes_path() {
+fn instant_prompt_paints_quick_reply_after_startup_changes_path() {
+    let mut p = Prompt::instant(0, "\nsleep 0.3\nPATH=/yamato-test:$PATH\n");
+    let first = p.expect(ARROW);
+    assert!(first.ends_with("dummy:2 "), "{first:?}");
+    assert!(!first.contains("dummy:1"));
+    assert!(!p.snapshot("2,2,final,2,0,").contains(ARROW));
+}
+
+#[test]
+fn instant_prompt_paints_git_without_waiting_for_slow_tools() {
+    let mut p = Prompt::launch(
+        0,
+        5000,
+        Some(
+            r#"
+request
+reply 1
+request
+print -r -- "$id directory 9999999999999"$'\t'head=2
+zselect -t 30
+print -r -- "$id tools 9999999999999"$'\t\n'"$id done"
+request
+"#,
+        ),
+        r#"
+sleep 0.3
+_tools_state() { zle -M "[tools:$_yamato_state[tools]]" }
+zle -N _tools_state
+bindkey '^T' _tools_state
+_change_path() { PATH=/yamato-test:$PATH }
+precmd_functions=(_yamato_precmd _change_path _yamato_finish_precmd)
+"#,
+        None,
+        true,
+    );
+    assert!(p.expect(ARROW).ends_with("dummy:2 "));
+    p.send("\x14");
+    assert!(!p.expect("[tools:empty]").contains(ARROW));
+    Prompt::delay(400);
+    p.send("\x14");
+    assert!(!p.expect("[tools:final]").contains(ARROW));
+}
+
+#[test]
+fn instant_prompt_accepts_input_while_refetching_after_path_change() {
     let mut p = Prompt::instant(100, "\nsleep 0.3\nPATH=/yamato-test:$PATH\n");
+    assert!(!p.expect(ARROW).contains("dummy:"));
+    p.send("x");
+    assert!(!p.expect("x").contains("dummy:"));
     assert!(!p.expect(&format!("dummy:2 {ARROW}")).contains("dummy:1"));
-    p.snapshot("2,2,final,2,0,");
+    p.snapshot("2,2,final,2,1,x");
 }
 
 #[test]
