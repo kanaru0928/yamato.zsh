@@ -3,8 +3,8 @@ typeset -gi _yamato_reload=0
 
 _yamato_defaults() {
   # Layout and presentation are local, including the very first prompt.
-  ((${+YAMATO_LEFT})) || typeset -ga YAMATO_LEFT=(dir git)
-  ((${+YAMATO_RIGHT})) || typeset -ga YAMATO_RIGHT=(tools)
+  ((${+YAMATO_LEFT})) || typeset -ga YAMATO_LEFT=(os dir git)
+  ((${+YAMATO_RIGHT})) || typeset -ga YAMATO_RIGHT=(tools aws gcloud azure kubernetes time)
   ((${+YAMATO_INPUT})) || typeset -ga YAMATO_INPUT=(arrow)
   typeset -gi YAMATO_DIR_DEPTH=${YAMATO_DIR_DEPTH-3}
   typeset -gi YAMATO_DIR_REPO=${YAMATO_DIR_REPO-1}
@@ -17,6 +17,12 @@ _yamato_defaults() {
   typeset -g YAMATO_GIT_STATUS_FORMAT=${YAMATO_GIT_STATUS_FORMAT-' %B%F{red}[$flags]%f%b'}
   typeset -g YAMATO_TOOL_FORMAT=${YAMATO_TOOL_FORMAT-'%B%F{yellow}$name v$version%f%b'}
   typeset -g YAMATO_VENV_FORMAT=${YAMATO_VENV_FORMAT-'%F{green}$name%f'}
+  typeset -g YAMATO_OS_FORMAT=${YAMATO_OS_FORMAT-'$name'}
+  typeset -g YAMATO_TIME_FORMAT=${YAMATO_TIME_FORMAT-'$time'}
+  typeset -g YAMATO_AWS_FORMAT=${YAMATO_AWS_FORMAT-'%F{yellow}aws:$name%f'}
+  typeset -g YAMATO_GCLOUD_FORMAT=${YAMATO_GCLOUD_FORMAT-'%F{blue}gcp:$project%f'}
+  typeset -g YAMATO_AZURE_FORMAT=${YAMATO_AZURE_FORMAT-'%F{cyan}azure:$subscription%f'}
+  typeset -g YAMATO_KUBERNETES_FORMAT=${YAMATO_KUBERNETES_FORMAT-'%F{cyan}k8s:$name%f'}
   typeset -g YAMATO_ARROW_FORMAT=${YAMATO_ARROW_FORMAT-'%B%F{green}❯%f%b'}
   typeset -g YAMATO_ARROW_ERROR_FORMAT=${YAMATO_ARROW_ERROR_FORMAT-'%B%F{red}❯%f%b'}
   typeset -g YAMATO_SEPARATOR=${YAMATO_SEPARATOR-' '}

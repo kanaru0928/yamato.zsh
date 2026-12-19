@@ -1,7 +1,7 @@
 mod protocol;
 
 use std::{env, io, path::PathBuf, thread, time::Duration};
-use yamato_core::{Cache, Generation, config, directory, tools};
+use yamato_core::{Cache, Generation, config, directory, kubernetes, tools};
 
 fn main() -> io::Result<()> {
     // The plugin passes where it sources the configuration script from. The
@@ -19,6 +19,7 @@ fn main() -> io::Result<()> {
     protocol::start()?;
     let mut directory = Cache::new(Duration::from_secs(5));
     let mut tools: Cache<Vec<tools::Version>> = Cache::new(Duration::from_secs(30));
+    let mut kubernetes = Cache::new(Duration::from_secs(5));
     let mut input = io::stdin().lock();
 
     while let Some(request) = protocol::receive(&mut input)? {
@@ -29,8 +30,21 @@ fn main() -> io::Result<()> {
             command: key.command,
         };
         // Each source delivers its own value immediately. Only the next
-        // request depends on both sources having finished.
+        // request depends on all sources having finished.
         thread::scope(|scope| -> io::Result<()> {
+            let kube = request.sources.kubernetes.then(|| {
+                scope.spawn(|| {
+                    let (value, ttl) = kubernetes.resolve(key, |previous| {
+                        kubernetes::fetch(context).unwrap_or_else(|_| previous.cloned().flatten())
+                    });
+                    protocol::reply(
+                        request.id,
+                        "kubernetes",
+                        protocol::kubernetes_fields(value.as_ref()),
+                        ttl,
+                    )
+                })
+            });
             let worker = scope.spawn(|| {
                 let (versions, ttl) = tools.resolve(key, |previous| {
                     tools::fetch(
@@ -50,6 +64,9 @@ fn main() -> io::Result<()> {
                 protocol::directory_fields(value),
                 ttl,
             )?;
+            if let Some(kube) = kube {
+                kube.join().unwrap()?;
+            }
             worker.join().unwrap()
         })?;
         protocol::send(&format!("{} done", request.id))?;

@@ -92,6 +92,7 @@ mod tests {
         let sources = Sources {
             directory: true,
             git: true,
+            kubernetes: false,
             tools: Vec::new(),
         };
         let generation = |context: &Context| Generation {

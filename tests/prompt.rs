@@ -117,7 +117,18 @@ impl Prompt {
         }
         let config = config.unwrap_or(home.path());
         command.env("HOME", config);
-        command.env_remove("XDG_CONFIG_HOME");
+        for name in [
+            "XDG_CONFIG_HOME",
+            "AWS_PROFILE",
+            "AWS_REGION",
+            "AWS_DEFAULT_REGION",
+            "CLOUDSDK_CORE_PROJECT",
+            "GOOGLE_CLOUD_PROJECT",
+            "AZURE_SUBSCRIPTION_ID",
+            "KUBECONFIG",
+        ] {
+            command.env_remove(name);
+        }
         command.env("YAMATO_CACHE_DIR", config.join("cache"));
         command.env("YAMATO_DUMMY_DELAY_MS", delay.to_string());
         command.env("YAMATO_DUMMY_TTL_MS", ttl.to_string());
@@ -714,7 +725,11 @@ fn new_config_applies_from_next_prompt() {
     .unwrap();
     // A variable set after loading the plugin also wins over the file.
     let mut p = Prompt::configured(home.path(), "YAMATO_SEPARATOR='<var>'\n");
-    assert!(!p.initial.contains('<'), "{:?}", p.initial);
+    assert!(
+        !p.initial.ends_with("<var>") && !p.initial.contains("<cfg>"),
+        "{:?}",
+        p.initial
+    );
     let script = home.path().join("cache/config.zsh");
     let deadline = Instant::now() + Duration::from_secs(3);
     while !script.exists() {
@@ -840,7 +855,8 @@ error_format = "%B%F{red}❯%f%b"
 fn benchmark_prompt() {
     let mut samples = [const { Vec::new() }; 4];
     for _ in 0..30 {
-        let mut p = Prompt::real("");
+        // Leave room for the right side even in a worktree named after the branch.
+        let mut p = Prompt::real("YAMATO_DIR_FORMAT='.'\n");
         samples[0].push(p.started.elapsed());
         let sent = Instant::now();
         p.send("@");

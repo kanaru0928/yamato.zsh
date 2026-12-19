@@ -1,3 +1,6 @@
+[os]
+format = "$symbol"
+
 [dir]
 format = " %F{#1a1b26}$path%f$lock "
 lock_format = " %F{#1a1b26}\uf023%f"

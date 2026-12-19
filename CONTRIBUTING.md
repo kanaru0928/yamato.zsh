@@ -63,6 +63,7 @@ cargo test
 cargo test --release --test prompt benchmark_prompt -- --ignored --nocapture
 ```
 
+長い worktree 名で右側が省略されないよう、計測時はディレクトリの表示を `.` に固定します。
 80 桁の PTY で zsh を 30 回起動し、各回の初回表示、最初のキーのエコー、Git と Rust がそろうまでの時間、空 Enter 100 回の合計時間を測ります。
 
 設定ファイルによる起動時間の変化は、次のコマンドで測ります。

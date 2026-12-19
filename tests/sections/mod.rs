@@ -1,8 +1,14 @@
 use super::{ARROW, Prompt};
 
+fn project_prompt(extra: &str) -> Prompt {
+    Prompt::real(&format!(
+        "YAMATO_LEFT=(dir git)\nYAMATO_RIGHT=(tools)\n{extra}"
+    ))
+}
+
 #[test]
 fn real_two_lines_from_nested_repo_preserve_edit_and_refresh_after_cd() {
-    let mut p = Prompt::real(
+    let mut p = project_prompt(
         r#"
 mkdir -p "$ZDOTDIR/project/src" "$ZDOTDIR/bin"
 cd "$ZDOTDIR/project"
@@ -36,7 +42,7 @@ cd src
 
 #[test]
 fn long_multibyte_context_and_literal_prompt_data() {
-    let mut p = Prompt::real(
+    let mut p = project_prompt(
         r#"
 setopt prompt_subst prompt_bang
 mkdir -p "$ZDOTDIR/bin" "$ZDOTDIR/"'東京%F{red}!$(touch oops)'
@@ -62,7 +68,7 @@ PATH="$ZDOTDIR/bin:$PATH:${(l:6000::あ:):-}"
 
 #[test]
 fn local_directory_without_backend_and_custom_order() {
-    let mut p = Prompt::real(
+    let mut p = project_prompt(
         r#"
 YAMATO_BIN=/nonexistent
 YAMATO_LEFT=(venv dir)
@@ -79,7 +85,7 @@ cd "$ZDOTDIR/project"
 
 #[test]
 fn truncation_prefix_marks_only_shortened_paths() {
-    let mut p = Prompt::real(
+    let mut p = project_prompt(
         r#"
 YAMATO_BIN=/nonexistent
 YAMATO_DIR_DEPTH=1
@@ -95,7 +101,7 @@ cd "$ZDOTDIR/project"
 
 #[test]
 fn truncation_prefix_marks_repository_paths() {
-    let mut p = Prompt::real(
+    let mut p = project_prompt(
         r#"
 YAMATO_DIR_DEPTH=0
 YAMATO_DIR_TRUNCATION_PREFIX='.../'
@@ -111,7 +117,7 @@ cd src
 
 #[test]
 fn narrow_header_drops_tools_and_never_wraps() {
-    let mut p = Prompt::real(
+    let mut p = project_prompt(
         r#"
 YAMATO_DIR_DEPTH=1
 mkdir "$ZDOTDIR/東京"
@@ -154,7 +160,7 @@ PATH="$ZDOTDIR/bin:$PATH"
 
 #[test]
 fn fill_draws_line_between_sides() {
-    let mut p = Prompt::real(
+    let mut p = project_prompt(
         r#"
 YAMATO_DIR_DEPTH=1
 YAMATO_FILL='─'
@@ -211,7 +217,7 @@ PATH="$ZDOTDIR/bin:$PATH"
 
 #[test]
 fn tool_selection_and_transient_errors_are_isolated() {
-    let mut p = Prompt::real(
+    let mut p = project_prompt(
         r#"
 mkdir -p "$ZDOTDIR/bin" "$ZDOTDIR/project"
 cd "$ZDOTDIR/project"
@@ -232,13 +238,17 @@ YAMATO_RIGHT=(node rust)
     p.expect("node v20.0.0 rust v1.90.0");
     p.send("touch fail\r");
     p.expect("node v22.1.0 rust v1.90.0");
+    p.send("YAMATO_NODE_FORMAT='N $version'\r");
+    p.expect("N 22.1.0 rust v1.90.0");
+    p.send("unset YAMATO_NODE_FORMAT\r");
+    p.expect("node v22.1.0 rust v1.90.0");
     p.send("[[ ! -e unexpected ]] && print selec''ted\r");
     p.expect("selected\r\n");
 }
 
 #[test]
 fn a_repo_boundary_stops_parent_project_detection() {
-    let mut p = Prompt::real(
+    let mut p = project_prompt(
         r#"
 mkdir -p "$ZDOTDIR/bin" "$ZDOTDIR/project"
 touch "$ZDOTDIR/package.json"
@@ -259,7 +269,7 @@ YAMATO_RIGHT=(node)
 
 #[test]
 fn environment_changes_reach_the_running_backend() {
-    let mut p = Prompt::real(
+    let mut p = project_prompt(
         r#"
 mkdir -p "$ZDOTDIR/skip" "$ZDOTDIR/bin" "$ZDOTDIR/project"
 cd "$ZDOTDIR/project"
@@ -282,7 +292,7 @@ YAMATO_RIGHT=(rust)
 
 #[test]
 fn failed_git_status_preserves_directory_and_does_not_spin() {
-    let mut p = Prompt::real(
+    let mut p = project_prompt(
         r#"
 mkdir -p "$ZDOTDIR/bin" "$ZDOTDIR/repo/deep/src"
 cd "$ZDOTDIR/repo/deep/src"
@@ -325,7 +335,7 @@ fn visible(text: &str) -> String {
 
 #[test]
 fn powerline_segments_keep_header_width() {
-    let mut p = Prompt::real(
+    let mut p = project_prompt(
         r#"
 YAMATO_DIR_DEPTH=1
 YAMATO_DIR_FORMAT=' %F{white}$path%f '
@@ -368,7 +378,7 @@ fn blank_line_precedes_each_prompt_unless_disabled() {
         ("", "\n\nproject\n❯ "),
         ("YAMATO_ADD_NEWLINE=0", "\nproject\n❯ "),
     ] {
-        let mut p = Prompt::real(&format!(
+        let mut p = project_prompt(&format!(
             r#"
 # PROMPT_SP would hide its mark by overwriting it, out of reach of visible().
 unsetopt prompt_sp
@@ -386,4 +396,158 @@ cd "$ZDOTDIR/project"
             assert!(!output.ends_with(&format!("\n{header}")), "{output:?}");
         }
     }
+}
+
+#[test]
+fn default_local_items_update_without_backend() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_BIN=/nonexistent
+OSTYPE=linux-gnu
+cd /
+AWS_PROFILE=dev AWS_DEFAULT_REGION=west AWS_REGION=east
+CLOUDSDK_CORE_PROJECT=demo AZURE_SUBSCRIPTION_ID=sub
+"#,
+    );
+    let header = visible(&p.initial);
+    assert!(header.contains("Linux /"), "{header:?}");
+    assert!(
+        header.contains("aws:dev (east) gcp:demo azure:sub "),
+        "{header:?}"
+    );
+    let clock = header.split_whitespace().last().unwrap();
+    assert_eq!(clock.len(), 8);
+    assert!(clock.split(':').all(|part| part.parse::<u8>().is_ok()));
+    p.send("unset AWS_REGION AWS_PROFILE CLOUDSDK_CORE_PROJECT AZURE_SUBSCRIPTION_ID\r");
+    let header = visible(&p.expect(ARROW));
+    assert!(
+        header.contains("aws:west ") && !header.contains("gcp:") && !header.contains("azure:"),
+        "{header:?}"
+    );
+}
+
+#[test]
+fn local_items_escape_values_and_support_custom_formats() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_BIN=/nonexistent
+setopt prompt_subst prompt_bang
+OSTYPE=darwin
+YAMATO_LEFT=() YAMATO_RIGHT=() YAMATO_INPUT=(os aws gcloud azure arrow)
+YAMATO_OS_FORMAT='$symbol'
+YAMATO_AWS_FORMAT='$profile/$region'
+YAMATO_GCLOUD_FORMAT='$project'
+YAMATO_AZURE_FORMAT='$subscription'
+AWS_PROFILE='%F{red}!$(id)$region' AWS_REGION=us
+GOOGLE_CLOUD_PROJECT=project AZURE_SUBSCRIPTION_ID=test
+"#,
+    );
+    assert!(
+        p.initial
+            .ends_with("\u{f179} %F{red}!$(id)$region/us project test "),
+        "{:?}",
+        p.initial
+    );
+    p.send("unset AWS_PROFILE AWS_REGION GOOGLE_CLOUD_PROJECT AZURE_SUBSCRIPTION_ID\r");
+    p.expect(&format!("\u{f179} {ARROW}"));
+}
+
+#[test]
+fn kubernetes_follows_shell_context_and_escapes_prompt_data() {
+    let mut p = Prompt::real(
+        r#"
+setopt prompt_subst prompt_bang
+YAMATO_LEFT=(kubernetes) YAMATO_RIGHT=()
+YAMATO_KUBERNETES_FORMAT='k8s:$name'
+cd "$HOME"
+mkdir .kube
+print -r -- 'current-context: dev
+contexts:
+- name: dev
+  context: {namespace: team}' > .kube/config
+print -r -- 'current-context: prod%F{red}!$(id)' > other
+"#,
+    );
+    assert!(!p.initial.contains("k8s:"));
+    p.expect(&format!("k8s:dev (team)\r\n{ARROW}"));
+    p.send("KUBECONFIG=other\r");
+    assert!(!p.expect(ARROW).contains("k8s:dev"));
+    p.expect(&format!("k8s:prod%F{{red}}!$(id)\r\n{ARROW}"));
+    p.send("KUBECONFIG=missing\r");
+    assert!(!p.expect(ARROW).contains("k8s:"));
+}
+
+#[test]
+fn time_changes_on_empty_enter_but_not_redraw() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_BIN=/nonexistent
+YAMATO_LEFT=(time) YAMATO_RIGHT=()
+refresh_clock() {
+  sleep 1.1
+  YAMATO_TIME_FORMAT='again:$time'
+  _yamato_render redraw local
+}
+zle -N refresh_clock
+bindkey '^G' refresh_clock
+"#,
+    );
+    let clock = p.initial.split_whitespace().last().unwrap().to_owned();
+    p.send("\x07");
+    p.expect(&format!("again:{clock}\r\n{ARROW}"));
+    p.send("\r");
+    let next = p.expect(ARROW);
+    assert!(
+        next.contains("again:") && !next.contains(&clock),
+        "{next:?}"
+    );
+}
+
+#[test]
+fn placement_controls_clock_and_kubeconfig_sampling() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_BIN=/nonexistent
+YAMATO_LEFT=() YAMATO_RIGHT=()
+KUBECONFIG=probe
+_yamato_clock() { _yamato_time=sampled }
+"#,
+    );
+    p.send("[[ -z $_yamato_time && $_yamato_env != *KUBECONFIG* ]] && print both''-off\r");
+    p.expect("both-off\r\n");
+    p.expect(ARROW);
+    p.send("YAMATO_INPUT=(time kubernetes arrow)\r");
+    p.expect(&format!("sampled {ARROW}"));
+    p.send("[[ $_yamato_env == *KUBECONFIG=probe* ]] && print kube''-enabled\r");
+    p.expect("kube-enabled\r\n");
+    p.expect(ARROW);
+    p.send("YAMATO_INPUT=(arrow)\r");
+    assert!(!p.expect(ARROW).contains("sampled"));
+}
+
+#[test]
+fn clock_reuses_only_the_same_second_and_timezone() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_BIN=/nonexistent
+YAMATO_LEFT=() YAMATO_RIGHT=()
+check_clock() {
+  local -h EPOCHSECONDS=100
+  local TZ=UTC0
+  _yamato_clock
+  _yamato_cached_time=sentinel
+  _yamato_clock
+  [[ $_yamato_time == sentinel ]] || return 1
+  TZ=UTC1
+  _yamato_clock
+  [[ $_yamato_time != sentinel ]] || return 1
+  _yamato_cached_time=sentinel
+  EPOCHSECONDS=101
+  _yamato_clock
+  [[ $_yamato_time != sentinel ]]
+}
+"#,
+    );
+    p.send("check_clock && print clock''-ok\r");
+    p.expect("clock-ok\r\n");
 }
