@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797698410360,
+  "lastUpdate": 1797699189818,
   "repoUrl": "https://github.com/kanaru0928/yamato.zsh",
   "entries": {
     "Prompt": [
@@ -167,6 +167,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "first arrow with config p95",
             "value": 4.238,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "kanaru0928@gmail.com",
+            "name": "Kanaru Azuma",
+            "username": "kanaru0928"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1ecde32a575639248724e67ead7a250f03bacec9",
+          "message": "Merge pull request #46 from kanaru0928/feat/theme\n\nfeat: テーマファイルの読み込み、XDG_CONFIG_HOME への対応、Nerd Font が不要な既定の表示",
+          "timestamp": "2026-12-20T01:52:18+09:00",
+          "tree_id": "4f90a49b9ab031f3f2de9f40109369724867321a",
+          "url": "https://github.com/kanaru0928/yamato.zsh/commit/1ecde32a575639248724e67ead7a250f03bacec9"
+        },
+        "date": 1797699189334,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "first arrow p50",
+            "value": 7.596,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow p95",
+            "value": 7.889,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p50",
+            "value": 2.032,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p95",
+            "value": 2.192,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p50",
+            "value": 26.872,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p95",
+            "value": 29.629,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p50",
+            "value": 73.385,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p95",
+            "value": 85.684,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p50",
+            "value": 6.92,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p95",
+            "value": 7.383,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p50",
+            "value": 7.051,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p95",
+            "value": 7.48,
             "unit": "ms"
           }
         ]
