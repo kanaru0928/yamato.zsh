@@ -551,3 +551,88 @@ check_clock() {
     p.send("check_clock && print clock''-ok\r");
     p.expect("clock-ok\r\n");
 }
+
+#[test]
+fn bundled_themes_draw_icons_and_join_visible_segments() {
+    let home = tempfile::tempdir().unwrap();
+    let cache = home.path().join("config.zsh");
+    for theme in [
+        "powerline",
+        "nerdfont",
+        "catppuccin",
+        "tokyonight",
+        "dracula",
+    ] {
+        let file = format!("{}/themes/{theme}.toml", env!("CARGO_MANIFEST_DIR"));
+        std::fs::write(home.path().join("yamato.toml"), format!("theme = '{file}'")).unwrap();
+        yamato_core::config::sync(home.path(), home.path(), &cache).unwrap();
+        let output = std::process::Command::new("zsh")
+            .env_clear()
+            .env("LC_ALL", "C.UTF-8")
+            .env("HOME", home.path())
+            .env("YAMATO_CACHE_DIR", home.path())
+            .args([
+                "-ifc",
+                r#"
+source ./yamato.plugin.zsh
+cd /
+COLUMNS=100 OSTYPE=linux-gnu
+AWS_PROFILE=dev CLOUDSDK_CORE_PROJECT=demo AZURE_SUBSCRIPTION_ID=sub
+_yamato_value=(directory head=main tools rust=1.9 kubernetes $'prod\tteam')
+_yamato_time=12:34:56
+_yamato_same_context
+_yamato_layout cached
+print -Pr -- "$_yamato_next"
+unset AWS_PROFILE CLOUDSDK_CORE_PROJECT AZURE_SUBSCRIPTION_ID
+_yamato_value[kubernetes]=''
+_yamato_layout cached
+print -Pr -- "$_yamato_next"
+"#,
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{theme}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let text = visible(&String::from_utf8(output.stdout).unwrap());
+        let headers: Vec<_> = text.lines().filter(|l| l.contains("12:34:56")).collect();
+        assert_eq!(headers.len(), 2, "{theme}: {text:?}");
+        for header in &headers {
+            assert_eq!(header.chars().count(), 99, "{theme}: {header:?}");
+            if theme == "nerdfont" {
+                assert!(header.starts_with("\u{f17c} \u{f07b} / "), "{header}");
+                assert!(!header.contains(['\u{e0b0}', '\u{e0b2}']), "{header}");
+            } else {
+                assert!(
+                    header.starts_with(" \u{f17c} \u{e0b0} / \u{e0b0} "),
+                    "{header}"
+                );
+            }
+        }
+        let items = [
+            "1.9",
+            "\u{f0e0f} dev",
+            "\u{f11f6} demo",
+            "\u{f0805} sub",
+            "\u{f10fe} prod (team)",
+            "\u{f0150} 12:34:56",
+        ];
+        let sep = if theme == "nerdfont" {
+            " "
+        } else {
+            " \u{e0b2} "
+        };
+        assert!(
+            headers[0].trim_end().ends_with(&items.join(sep)),
+            "{theme}: {text}"
+        );
+        assert!(
+            headers[1]
+                .trim_end()
+                .ends_with(&[items[0], items[5]].join(sep)),
+            "{theme}: {text}"
+        );
+    }
+}

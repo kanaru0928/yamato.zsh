@@ -45,16 +45,31 @@ theme = "~/.yamato/themes/dracula.toml"
 どのテーマでも macOS と Linux では OS 名の代わりに Nerd Font のロゴを表示します。
 文字に戻す場合は設定ファイルの `[os]` に `format = "$name"` を指定します。
 
+クラウドと Kubernetes は文字のラベルをアイコンに置き換え、時刻には時計を付けます。
+各項目の表示条件は [表示項目と配置](configuration.md#表示項目と配置) と同じです。
+
+| 表示項目 | Nerd Font のアイコン |
+| --- | --- |
+| `os` | macOS（`nf-fa-apple`）、Linux（`nf-fa-linux`） |
+| `aws` | `nf-md-aws` |
+| `gcloud` | `nf-md-google_cloud` |
+| `azure` | `nf-md-microsoft_azure` |
+| `kubernetes` | `nf-md-kubernetes` |
+| `time` | `nf-md-clock_outline` |
+
 ### powerline
 
-`dir`、`git`、`tool`、`venv` に背景色を付け、文字を黒で描きます。
+各セグメントに背景色を付け、文字を黒で描きます。
 
 | 表示項目 | 背景色 |
 | --- | --- |
+| `os`、`time` | `white` |
 | `dir` | `blue` |
-| `git` | `green` |
+| `git`、`gcloud` | `green` |
 | `tool` | `yellow` |
-| `venv` | `cyan` |
+| `venv`、`azure` | `cyan` |
+| `aws` | `red` |
+| `kubernetes` | `magenta` |
 
 書き込みできない場所には `[ro]` の代わりに鍵のアイコンを付けます。
 
@@ -81,9 +96,13 @@ theme = "~/.yamato/themes/dracula.toml"
 | 表示項目 | Catppuccin Mocha | Tokyo Night | Dracula |
 | --- | --- | --- | --- |
 | 文字 | `#1e1e2e`（Base） | `#1a1b26`（bg） | `#282a36`（Background） |
+| `os`、`time` の背景 | `#cdd6f4`（Text） | `#c0caf5`（fg） | `#f8f8f2`（Foreground） |
 | `dir` の背景 | `#89b4fa`（Blue） | `#7aa2f7`（blue） | `#bd93f9`（Purple） |
 | `git` の背景 | `#cba6f7`（Mauve） | `#bb9af7`（magenta） | `#ff79c6`（Pink） |
 | `tool` の背景 | `#f9e2af`（Yellow） | `#e0af68`（yellow） | `#f1fa8c`（Yellow） |
-| `venv` の背景 | `#a6e3a1`（Green） | `#9ece6a`（green） | `#50fa7b`（Green） |
+| `venv`、`gcloud` の背景 | `#a6e3a1`（Green） | `#9ece6a`（green） | `#50fa7b`（Green） |
+| `aws` の背景 | `#fab387`（Peach） | `#ff9e64`（orange） | `#ffb86c`（Orange） |
+| `azure` の背景 | `#89dceb`（Sky） | `#7dcfff`（cyan） | `#8be9fd`（Cyan） |
+| `kubernetes` の背景 | `#b4befe`（Lavender） | `#bb9af7`（magenta） | `#bd93f9`（Purple） |
 | 成功時の矢印 | `#a6e3a1`（Green） | `#9ece6a`（green） | `#50fa7b`（Green） |
 | 失敗時の矢印 | `#f38ba8`（Red） | `#f7768e`（red） | `#ff5555`（Red） |

@@ -1,5 +1,6 @@
 [os]
-format = "$symbol"
+format = " %F{black}$symbol%f "
+bg = "white"
 
 [dir]
 format = " %F{black}$path%f$lock "
@@ -18,3 +19,23 @@ bg = "yellow"
 [venv]
 format = " %F{black}$name%f "
 bg = "cyan"
+
+[aws]
+format = " %F{black}\U000f0e0f $name%f "
+bg = "red"
+
+[gcloud]
+format = " %F{black}\U000f11f6 $project%f "
+bg = "green"
+
+[azure]
+format = " %F{black}\U000f0805 $subscription%f "
+bg = "cyan"
+
+[kubernetes]
+format = " %F{black}\U000f10fe $name%f "
+bg = "magenta"
+
+[time]
+format = " %F{black}\U000f0150 $time%f "
+bg = "white"
