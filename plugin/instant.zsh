@@ -1,4 +1,5 @@
 typeset -g _yamato_instant_file=''
+typeset -gi _yamato_instant_pending=0
 typeset -gi _yamato_instant_out=-1 _yamato_instant_err=-1 _yamato_instant_lines=0
 
 # With YAMATO_INSTANT=1, paint the local items while the rest of the startup
@@ -30,12 +31,9 @@ _yamato_instant() {
   else
     _yamato_locate found || return 0
   fi
-  if ! _yamato_same_context; then
-    _yamato_env=$_yamato_current_env
-    _yamato_items=$_yamato_current_items
-    ((++_yamato_context))
-  fi
+  _yamato_same_context || _yamato_set_context
   _yamato_connect $REPLY
+  ((_yamato_fd < 0)) || _yamato_instant_pending=1
   local -F deadline=$((EPOCHREALTIME + 0.01)) left
   while ((_yamato_fd >= 0)) && { ((! _yamato_ready)) || [[ -n $_yamato_outbound ]]; }; do
     left=$((deadline - EPOCHREALTIME))

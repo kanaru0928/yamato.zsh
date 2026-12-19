@@ -47,11 +47,19 @@ _yamato_same_context() {
   [[ $_yamato_env == "$_yamato_current_env" && $_yamato_items == "$_yamato_current_items" ]]
 }
 
+_yamato_set_context() {
+  _yamato_env=$_yamato_current_env
+  _yamato_items=$_yamato_current_items
+  ((++_yamato_context))
+  _yamato_value=()
+  _yamato_expires=()
+  _yamato_requested=0
+}
+
 _yamato_precmd() {
   # zsh passes each precmd hook the status of the last command.
   _yamato_status=$?
   emulate -L zsh
-  ((_yamato_instant_out < 0)) || _yamato_instant_finish
   ((! _yamato_reload)) || _yamato_load_config
   _yamato_new_prompt=1
   _yamato_prompt_checked=0
@@ -69,8 +77,15 @@ _yamato_precmd() {
   _yamato_layout "$mode"
   _yamato_segment=$_yamato_next
   PROMPT=$_yamato_segment
-  [[ $mode != cached ]] || _yamato_prefetch
+  if [[ $mode == cached ]]; then
+    _yamato_prefetch
+  elif ((_yamato_prompt_checked && _yamato_instant_pending)); then
+    _yamato_prefetch initial
+  fi
   _yamato_base_prompt=$PROMPT
+  # Keep the instant prompt visible while waiting for startup replies.
+  ((_yamato_instant_out < 0)) || _yamato_instant_finish
+  return 0
 }
 
 _yamato_finish_precmd() {
@@ -90,6 +105,7 @@ _yamato_finish_precmd() {
     _yamato_prefetch
   else
     _yamato_render initial local
+    ((! _yamato_instant_pending)) || _yamato_prefetch initial
   fi
 }
 
@@ -98,6 +114,7 @@ _yamato_line_init() {
   # Sample once per primary prompt, after all precmd hooks have run.
   [[ $CONTEXT == start ]] && ((_yamato_new_prompt)) || return 0
   _yamato_new_prompt=0
+  _yamato_instant_pending=0
   if ((! _yamato_prompt_checked)); then
     if [[ ! -o promptpercent && $PROMPT != "$_yamato_base_prompt" ]]; then
       _yamato_suppress_value=1
@@ -111,11 +128,7 @@ _yamato_line_init() {
     add-zsh-hook precmd _yamato_finish_precmd
   fi
   if ! _yamato_same_context; then
-    _yamato_env=$_yamato_current_env
-    _yamato_items=$_yamato_current_items
-    ((++_yamato_context))
-    _yamato_value=()
-    _yamato_expires=()
+    _yamato_set_context
     _yamato_render redraw
   elif ((! _yamato_prompt_checked)); then
     _yamato_render redraw
@@ -140,16 +153,19 @@ _yamato_request() {
 # ZLE paints the prompt before line-init. Wait briefly before that so a
 # revalidated value can replace a stale one without a visible flicker.
 _yamato_prefetch() {
+  # Only the backend can tell which startup results still apply. Advance
+  # the generation before draining replies for the previous context.
+  [[ $1 != initial ]] || _yamato_set_context
   _yamato_requested=1
   _yamato_request
   local -F deadline=$((EPOCHREALTIME + 0.01)) left
   local -i _yamato_waiting=1
   # Replies that have already arrived need no wait, such as those requested
   # while the startup files ran.
-  while [[ -n $_yamato_active ]] && zselect -t 0 -r $_yamato_fd 2>/dev/null; do
+  while [[ $1 != initial && -n $_yamato_active ]] && zselect -t 0 -r $_yamato_fd 2>/dev/null; do
     _yamato_receive $_yamato_fd 0
   done
-  while [[ -n $_yamato_active && -n ${(M)_yamato_state:#stale} ]]; do
+  while [[ -n $_yamato_active && ($1 == initial || -n ${(M)_yamato_state:#stale}) ]]; do
     left=$((deadline - EPOCHREALTIME))
     ((left > 0)) || break
     _yamato_receive $_yamato_fd $left
