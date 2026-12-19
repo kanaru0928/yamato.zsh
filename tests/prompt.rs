@@ -117,6 +117,7 @@ impl Prompt {
         }
         let config = config.unwrap_or(home.path());
         command.env("HOME", config);
+        command.env_remove("XDG_CONFIG_HOME");
         command.env("YAMATO_CACHE_DIR", config.join("cache"));
         command.env("YAMATO_DUMMY_DELAY_MS", delay.to_string());
         command.env("YAMATO_DUMMY_TTL_MS", ttl.to_string());

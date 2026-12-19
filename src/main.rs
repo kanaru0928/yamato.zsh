@@ -8,8 +8,10 @@ fn main() -> io::Result<()> {
     // script is refreshed in the background, and the plugin applies a new one
     // from its next prompt.
     if let (Some(output), Some(home)) = (env::args_os().nth(1), env::var_os("HOME")) {
+        let home = PathBuf::from(home);
+        let dir = config::directory(&home, env::var_os("XDG_CONFIG_HOME").as_deref());
         thread::spawn(move || {
-            if config::sync(&PathBuf::from(home), &PathBuf::from(output)).unwrap_or(false) {
+            if config::sync(&home, &dir, &PathBuf::from(output)).unwrap_or(false) {
                 let _ = protocol::send("config");
             }
         });

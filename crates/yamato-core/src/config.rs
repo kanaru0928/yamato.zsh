@@ -6,27 +6,35 @@
 //! shell take precedence over the file. A top-level `theme` names another
 //! file whose keys the configuration file overrides.
 use std::{
+    ffi::OsStr,
     fs, io,
     path::{Path, PathBuf},
 };
 use toml::{Table, Value};
 
+/// The directory under `XDG_CONFIG_HOME`, or `~/.config` when it is unset
+/// or not absolute, as the XDG Base Directory Specification says.
+pub fn directory(home: &Path, xdg_config_home: Option<&OsStr>) -> PathBuf {
+    xdg_config_home
+        .map(Path::new)
+        .filter(|path| path.is_absolute())
+        .map_or_else(|| home.join(".config"), Path::to_path_buf)
+        .join("yamato")
+}
+
 /// The first existing file wins.
-pub fn find(home: &Path) -> Option<PathBuf> {
-    [
-        home.join("yamato.toml"),
-        home.join(".config/yamato/yamato.toml"),
-    ]
-    .into_iter()
-    .find(|path| path.is_file())
+fn find(home: &Path, dir: &Path) -> Option<PathBuf> {
+    [home.join("yamato.toml"), dir.join("yamato.toml")]
+        .into_iter()
+        .find(|path| path.is_file())
 }
 
 /// Reads the configuration file at `path` and the theme it names. A theme
-/// without `/` is a file in the themes directory; a path is relative to the
-/// configuration file, and `~/` to `home`. Keys in the configuration file
+/// without `/` is a file in the `themes` directory under `dir`; a path is
+/// relative to the configuration file, and `~/` to `home`. Keys in the configuration file
 /// override the theme's, and tables merge key by key. A theme does not
 /// name another theme.
-pub fn load(home: &Path, path: &Path) -> Result<Table, String> {
+fn load(home: &Path, dir: &Path, path: &Path) -> Result<Table, String> {
     let mut table = read(path)?;
     let Some(theme) = table.remove("theme") else {
         return Ok(table);
@@ -37,7 +45,7 @@ pub fn load(home: &Path, path: &Path) -> Result<Table, String> {
     } else if name.contains('/') {
         path.parent().unwrap_or(Path::new("")).join(name)
     } else {
-        home.join(format!(".config/yamato/themes/{name}.toml"))
+        dir.join(format!("themes/{name}.toml"))
     };
     let mut base = read(&theme)?;
     base.remove("theme");
@@ -88,14 +96,14 @@ pub fn render(table: &Table) -> Result<String, String> {
 /// Rewrites the script only when its content changes, and removes it when
 /// there is no configuration file. A file that fails to parse keeps the last
 /// good script. Returns whether the script changed.
-pub fn sync(home: &Path, output: &Path) -> io::Result<bool> {
-    let Some(path) = find(home) else {
+pub fn sync(home: &Path, dir: &Path, output: &Path) -> io::Result<bool> {
+    let Some(path) = find(home, dir) else {
         return match fs::remove_file(output) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
             result => result.map(|()| true),
         };
     };
-    let script = load(home, &path)
+    let script = load(home, dir, &path)
         .and_then(|table| render(&table))
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     if fs::read_to_string(output).is_ok_and(|old| old == script) {
@@ -244,25 +252,43 @@ modified = "*"
     fn first_file_wins_and_missing_file_removes_script() {
         let home = tempfile::tempdir().unwrap();
         let output = home.path().join("cache/config.zsh");
+        let dir = &home.path().join(".config/yamato");
         let script = || fs::read_to_string(&output).unwrap();
-        assert!(!sync(home.path(), &output).unwrap());
+        assert!(!sync(home.path(), dir, &output).unwrap());
         assert!(!output.exists());
         fs::create_dir_all(home.path().join(".config/yamato")).unwrap();
         fs::write(home.path().join(".config/yamato/yamato.toml"), "a = 'x'").unwrap();
-        assert!(sync(home.path(), &output).unwrap());
+        assert!(sync(home.path(), dir, &output).unwrap());
         assert!(script().contains("YAMATO_A='x'"));
-        assert!(!sync(home.path(), &output).unwrap());
+        assert!(!sync(home.path(), dir, &output).unwrap());
         fs::write(home.path().join("yamato.toml"), "b = 'y'").unwrap();
-        assert!(sync(home.path(), &output).unwrap());
+        assert!(sync(home.path(), dir, &output).unwrap());
         assert!(script().contains("YAMATO_B='y'"));
         fs::write(home.path().join("yamato.toml"), "b = [").unwrap();
-        assert!(sync(home.path(), &output).is_err());
+        assert!(sync(home.path(), dir, &output).is_err());
         assert!(script().contains("YAMATO_B='y'"));
         fs::remove_file(home.path().join("yamato.toml")).unwrap();
         fs::remove_file(home.path().join(".config/yamato/yamato.toml")).unwrap();
-        assert!(sync(home.path(), &output).unwrap());
+        assert!(sync(home.path(), dir, &output).unwrap());
         assert!(!output.exists());
-        assert!(!sync(home.path(), &output).unwrap());
+        assert!(!sync(home.path(), dir, &output).unwrap());
+    }
+
+    #[test]
+    fn directory_follows_absolute_xdg_config_home() {
+        let home = Path::new("/home/u");
+        for (xdg, expected) in [
+            (None, "/home/u/.config/yamato"),
+            (Some(""), "/home/u/.config/yamato"),
+            (Some("relative"), "/home/u/.config/yamato"),
+            (Some("/xdg"), "/xdg/yamato"),
+        ] {
+            assert_eq!(
+                directory(home, xdg.map(OsStr::new)),
+                Path::new(expected),
+                "{xdg:?}"
+            );
+        }
     }
 
     #[test]
@@ -278,7 +304,7 @@ modified = "*"
         let config = dir.join("yamato.toml");
         let load = |text: &str| {
             fs::write(&config, text).unwrap();
-            load(home.path(), &config)
+            load(home.path(), &dir, &config)
         };
         let table = load("theme = 'line'\n[dir]\nformat = 'mine'\n").unwrap();
         assert_eq!(
