@@ -12,6 +12,30 @@ bg = "#cba6f7"
 format = " %F{#1e1e2e}$name $version%f "
 bg = "#f9e2af"
 
+[rust]
+format = " %F{#1e1e2e}\ue7a8 $version%f "
+
+[node]
+format = " %F{#1e1e2e}\ue718 $version%f "
+
+[python]
+format = " %F{#1e1e2e}\ue73c $version%f "
+
+[go]
+format = " %F{#1e1e2e}\ue627 $version%f "
+
+[ruby]
+format = " %F{#1e1e2e}\ue739 $version%f "
+
+[java]
+format = " %F{#1e1e2e}\ue738 $version%f "
+
+[php]
+format = " %F{#1e1e2e}\ue73d $version%f "
+
+[swift]
+format = " %F{#1e1e2e}\ue755 $version%f "
+
 [venv]
 format = " %F{#1e1e2e}$name%f "
 bg = "#a6e3a1"
