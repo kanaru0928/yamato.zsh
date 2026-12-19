@@ -20,7 +20,7 @@ jobs:
       SHFMT_VERSION: v3.15.0
       SHFMT_SHA256: f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-zsh
       - name: Install shfmt
         run: |
