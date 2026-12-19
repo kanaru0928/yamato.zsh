@@ -17,7 +17,7 @@ _yamato_layout() {
   local profile=${AWS_PROFILE-} region=${AWS_REGION:-${AWS_DEFAULT_REGION-}}
   local project=${CLOUDSDK_CORE_PROJECT:-${GOOGLE_CLOUD_PROJECT-}} subscription=${AZURE_SUBSCRIPTION_ID-}
   key+=$'\1'$_yamato_time$'\1'$OSTYPE$'\1'$profile$'\1'$region$'\1'$project$'\1'$subscription
-  key+=$'\1'$_yamato_value[directory]$'\1'$_yamato_value[tools]
+  key+=$'\1'$_yamato_value[directory]$'\1'$_yamato_value[tools]$'\1'$_yamato_value[kubernetes]
   for name in ${(ko)parameters[(I)YAMATO_*]}; do
     key+=$'\1'$name=${(Pkvj:\2:)name}
   done

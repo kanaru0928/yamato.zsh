@@ -4,6 +4,7 @@ mod catalog;
 pub mod config;
 pub mod directory;
 pub mod git;
+pub mod kubernetes;
 mod probe;
 pub mod tools;
 
@@ -32,5 +33,6 @@ impl Context {
 pub struct Sources {
     pub directory: bool,
     pub git: bool,
+    pub kubernetes: bool,
     pub tools: Vec<&'static tools::Tool>,
 }

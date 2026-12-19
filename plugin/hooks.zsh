@@ -40,7 +40,9 @@ _yamato_same_context() {
   local key
   _yamato_current_items="${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}"
   _yamato_current_env=$PWD$'\0'
-  for key in "${_yamato_env_names[@]}"; do
+  local -a names=("${_yamato_env_names[@]}")
+  [[ " $_yamato_current_items " != *' kubernetes '* ]] || names+=(KUBECONFIG)
+  for key in "${names[@]}"; do
     _yamato_current_env+=$key
     ((! ${+parameters[$key]})) || _yamato_current_env+="=${(P)key}"
     _yamato_current_env+=$'\0'
@@ -128,7 +130,11 @@ _yamato_line_init() {
 
 _yamato_request() {
   local source
-  for source in directory tools; do
+  for source in directory tools kubernetes; do
+    if [[ $source == kubernetes && " $_yamato_items " != *' kubernetes '* ]]; then
+      _yamato_state[$source]=final
+      continue
+    fi
     if ((EPOCHREALTIME * 1000 < ${_yamato_expires[$source]:-0})); then
       _yamato_state[$source]=final
     elif [[ -n ${_yamato_value[$source]} ]]; then

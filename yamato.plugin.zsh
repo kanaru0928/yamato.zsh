@@ -39,7 +39,7 @@ _yamato_write() {
 
 _yamato_send() {
   ((_yamato_fd >= 0)) && [[ -z $_yamato_active ]] || return 0
-  [[ $_yamato_state[directory] != final || $_yamato_state[tools] != final ]] || return 0
+  [[ $_yamato_state[directory] != final || $_yamato_state[tools] != final || $_yamato_state[kubernetes] != final ]] || return 0
   _yamato_active="$_yamato_context $_yamato_command"
   ((++_yamato_id))
   _yamato_sent=0
@@ -71,7 +71,7 @@ _yamato_accept() {
     return
   fi
   [[ -n $_yamato_active ]] || return 0
-  if [[ $line != <->' '(directory|tools)' '<->$'\t'* ]]; then
+  if [[ $line != <->' '(directory|tools|kubernetes)' '<->$'\t'* ]]; then
     _yamato_disconnect
     return
   fi
@@ -128,7 +128,7 @@ typeset -gi _yamato_reload=0
 _yamato_defaults() {
   # Layout and presentation are local, including the very first prompt.
   ((${+YAMATO_LEFT})) || typeset -ga YAMATO_LEFT=(os dir git)
-  ((${+YAMATO_RIGHT})) || typeset -ga YAMATO_RIGHT=(tools aws gcloud azure time)
+  ((${+YAMATO_RIGHT})) || typeset -ga YAMATO_RIGHT=(tools aws gcloud azure kubernetes time)
   ((${+YAMATO_INPUT})) || typeset -ga YAMATO_INPUT=(arrow)
   typeset -gi YAMATO_DIR_DEPTH=${YAMATO_DIR_DEPTH-3}
   typeset -gi YAMATO_DIR_REPO=${YAMATO_DIR_REPO-1}
@@ -146,6 +146,7 @@ _yamato_defaults() {
   typeset -g YAMATO_AWS_FORMAT=${YAMATO_AWS_FORMAT-'%F{yellow}aws:$name%f'}
   typeset -g YAMATO_GCLOUD_FORMAT=${YAMATO_GCLOUD_FORMAT-'%F{blue}gcp:$project%f'}
   typeset -g YAMATO_AZURE_FORMAT=${YAMATO_AZURE_FORMAT-'%F{cyan}azure:$subscription%f'}
+  typeset -g YAMATO_KUBERNETES_FORMAT=${YAMATO_KUBERNETES_FORMAT-'%F{cyan}k8s:$name%f'}
   typeset -g YAMATO_ARROW_FORMAT=${YAMATO_ARROW_FORMAT-'%B%F{green}❯%f%b'}
   typeset -g YAMATO_ARROW_ERROR_FORMAT=${YAMATO_ARROW_ERROR_FORMAT-'%B%F{red}❯%f%b'}
   typeset -g YAMATO_SEPARATOR=${YAMATO_SEPARATOR-' '}
@@ -248,7 +249,9 @@ _yamato_same_context() {
   local key
   _yamato_current_items="${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}"
   _yamato_current_env=$PWD$'\0'
-  for key in "${_yamato_env_names[@]}"; do
+  local -a names=("${_yamato_env_names[@]}")
+  [[ " $_yamato_current_items " != *' kubernetes '* ]] || names+=(KUBECONFIG)
+  for key in "${names[@]}"; do
     _yamato_current_env+=$key
     ((! ${+parameters[$key]})) || _yamato_current_env+="=${(P)key}"
     _yamato_current_env+=$'\0'
@@ -336,7 +339,11 @@ _yamato_line_init() {
 
 _yamato_request() {
   local source
-  for source in directory tools; do
+  for source in directory tools kubernetes; do
+    if [[ $source == kubernetes && " $_yamato_items " != *' kubernetes '* ]]; then
+      _yamato_state[$source]=final
+      continue
+    fi
     if ((EPOCHREALTIME * 1000 < ${_yamato_expires[$source]:-0})); then
       _yamato_state[$source]=final
     elif [[ -n ${_yamato_value[$source]} ]]; then
@@ -534,6 +541,12 @@ _yamato_sections() {
       _yamato_add git "$YAMATO_GIT_BG" "${YAMATO_GIT_FORMAT//\$status/$mark}" branch=$head
       sections[git]=${sections[git]//$mark/$git_status}
     fi
+    if [[ -n $_yamato_value[kubernetes] ]]; then
+      fields=("${(@ps:\t:)_yamato_value[kubernetes]}")
+      name=$fields[1]
+      [[ -z $fields[2] ]] || name+=" ($fields[2])"
+      _yamato_add kubernetes "$YAMATO_KUBERNETES_BG" "$YAMATO_KUBERNETES_FORMAT" name=$name context=$fields[1] namespace=$fields[2]
+    fi
     for field in "${(@ps:\t:)_yamato_value[tools]}"; do
       [[ $field == *=* ]] || continue
       name=${field%%=*}
@@ -654,7 +667,7 @@ _yamato_layout() {
   local profile=${AWS_PROFILE-} region=${AWS_REGION:-${AWS_DEFAULT_REGION-}}
   local project=${CLOUDSDK_CORE_PROJECT:-${GOOGLE_CLOUD_PROJECT-}} subscription=${AZURE_SUBSCRIPTION_ID-}
   key+=$'\1'$_yamato_time$'\1'$OSTYPE$'\1'$profile$'\1'$region$'\1'$project$'\1'$subscription
-  key+=$'\1'$_yamato_value[directory]$'\1'$_yamato_value[tools]
+  key+=$'\1'$_yamato_value[directory]$'\1'$_yamato_value[tools]$'\1'$_yamato_value[kubernetes]
   for name in ${(ko)parameters[(I)YAMATO_*]}; do
     key+=$'\1'$name=${(Pkvj:\2:)name}
   done

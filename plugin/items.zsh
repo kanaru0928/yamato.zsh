@@ -39,6 +39,12 @@ _yamato_sections() {
       _yamato_add git "$YAMATO_GIT_BG" "${YAMATO_GIT_FORMAT//\$status/$mark}" branch=$head
       sections[git]=${sections[git]//$mark/$git_status}
     fi
+    if [[ -n $_yamato_value[kubernetes] ]]; then
+      fields=("${(@ps:\t:)_yamato_value[kubernetes]}")
+      name=$fields[1]
+      [[ -z $fields[2] ]] || name+=" ($fields[2])"
+      _yamato_add kubernetes "$YAMATO_KUBERNETES_BG" "$YAMATO_KUBERNETES_FORMAT" name=$name context=$fields[1] namespace=$fields[2]
+    fi
     for field in "${(@ps:\t:)_yamato_value[tools]}"; do
       [[ $field == *=* ]] || continue
       name=${field%%=*}

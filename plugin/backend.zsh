@@ -30,7 +30,7 @@ _yamato_write() {
 
 _yamato_send() {
   ((_yamato_fd >= 0)) && [[ -z $_yamato_active ]] || return 0
-  [[ $_yamato_state[directory] != final || $_yamato_state[tools] != final ]] || return 0
+  [[ $_yamato_state[directory] != final || $_yamato_state[tools] != final || $_yamato_state[kubernetes] != final ]] || return 0
   _yamato_active="$_yamato_context $_yamato_command"
   ((++_yamato_id))
   _yamato_sent=0
@@ -62,7 +62,7 @@ _yamato_accept() {
     return
   fi
   [[ -n $_yamato_active ]] || return 0
-  if [[ $line != <->' '(directory|tools)' '<->$'\t'* ]]; then
+  if [[ $line != <->' '(directory|tools|kubernetes)' '<->$'\t'* ]]; then
     _yamato_disconnect
     return
   fi

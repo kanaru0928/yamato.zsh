@@ -447,3 +447,54 @@ GOOGLE_CLOUD_PROJECT=project AZURE_SUBSCRIPTION_ID=test
     p.send("unset AWS_PROFILE AWS_REGION GOOGLE_CLOUD_PROJECT AZURE_SUBSCRIPTION_ID\r");
     p.expect(&format!("\u{f179} {ARROW}"));
 }
+
+#[test]
+fn kubernetes_follows_shell_context_and_escapes_prompt_data() {
+    let mut p = Prompt::real(
+        r#"
+setopt prompt_subst prompt_bang
+YAMATO_LEFT=(kubernetes) YAMATO_RIGHT=()
+YAMATO_KUBERNETES_FORMAT='k8s:$name'
+cd "$HOME"
+mkdir .kube
+print -r -- 'current-context: dev
+contexts:
+- name: dev
+  context: {namespace: team}' > .kube/config
+print -r -- 'current-context: prod%F{red}!$(id)' > other
+"#,
+    );
+    assert!(!p.initial.contains("k8s:"));
+    p.expect(&format!("k8s:dev (team)\r\n{ARROW}"));
+    p.send("KUBECONFIG=other\r");
+    assert!(!p.expect(ARROW).contains("k8s:dev"));
+    p.expect(&format!("k8s:prod%F{{red}}!$(id)\r\n{ARROW}"));
+    p.send("KUBECONFIG=missing\r");
+    assert!(!p.expect(ARROW).contains("k8s:"));
+}
+
+#[test]
+fn time_changes_on_empty_enter_but_not_redraw() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_BIN=/nonexistent
+YAMATO_LEFT=(time) YAMATO_RIGHT=()
+refresh_clock() {
+  sleep 1.1
+  YAMATO_TIME_FORMAT='again:$time'
+  _yamato_render redraw local
+}
+zle -N refresh_clock
+bindkey '^G' refresh_clock
+"#,
+    );
+    let clock = p.initial.split_whitespace().last().unwrap().to_owned();
+    p.send("\x07");
+    p.expect(&format!("again:{clock}\r\n{ARROW}"));
+    p.send("\r");
+    let next = p.expect(ARROW);
+    assert!(
+        next.contains("again:") && !next.contains(&clock),
+        "{next:?}"
+    );
+}

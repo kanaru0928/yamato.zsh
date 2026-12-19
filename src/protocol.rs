@@ -87,6 +87,7 @@ fn select(items: &[&str]) -> Sources {
     Sources {
         directory: items.contains(&"dir"),
         git: items.contains(&"git"),
+        kubernetes: items.contains(&"kubernetes"),
         tools: DEFAULTS
             .iter()
             .filter(|tool| items.contains(&"tools") || items.contains(&tool.name))
@@ -128,6 +129,20 @@ pub fn directory_fields(value: &Directory) -> Vec<String> {
             .filter(|(set, _)| *set)
             .map(|(_, name)| name.to_owned()),
     );
+    fields
+}
+
+pub fn kubernetes_fields(value: Option<&yamato_core::kubernetes::Selection>) -> Vec<String> {
+    let Some(value) = value else {
+        return Vec::new();
+    };
+    let mut fields = vec![clean(&value.context)];
+    if let Some(namespace) = &value.namespace {
+        fields.push(clean(namespace));
+    }
+    if fields.iter().map(String::len).sum::<usize>() > 8192 {
+        return Vec::new();
+    }
     fields
 }
 
