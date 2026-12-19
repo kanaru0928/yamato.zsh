@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797699189818,
+  "lastUpdate": 1797702484113,
   "repoUrl": "https://github.com/kanaru0928/yamato.zsh",
   "entries": {
     "Prompt": [
@@ -251,6 +251,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "first arrow with config p95",
             "value": 7.48,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "kanaru0928@gmail.com",
+            "name": "Kanaru Azuma",
+            "username": "kanaru0928"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "05eb6358d16dd204fa556efac9df043b2a231703",
+          "message": "Merge pull request #52 from kanaru0928/feat/issue-43-initial-prompt\n\nfix(plugin): 起動中に PATH が変わっても Git 情報を最初のプロンプトに表示する",
+          "timestamp": "2026-12-20T02:47:25+09:00",
+          "tree_id": "b7f720fcd895f1d4a0f3d5daffedba12212ed47b",
+          "url": "https://github.com/kanaru0928/yamato.zsh/commit/05eb6358d16dd204fa556efac9df043b2a231703"
+        },
+        "date": 1797702483776,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "first arrow p50",
+            "value": 6.74,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow p95",
+            "value": 7.091,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p50",
+            "value": 1.695,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p95",
+            "value": 2.098,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p50",
+            "value": 23.124,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p95",
+            "value": 26.204,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p50",
+            "value": 54.402,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p95",
+            "value": 63.039,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p50",
+            "value": 6.267,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p95",
+            "value": 6.704,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p50",
+            "value": 6.35,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p95",
+            "value": 6.522,
             "unit": "ms"
           }
         ]
