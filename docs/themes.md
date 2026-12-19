@@ -42,6 +42,9 @@ theme = "~/.yamato/themes/dracula.toml"
 
 ## 各テーマの内容
 
+どのテーマでも macOS と Linux では OS 名の代わりに Nerd Font のロゴを表示します。
+文字に戻す場合は設定ファイルの `[os]` に `format = "$name"` を指定します。
+
 ### powerline
 
 `dir`、`git`、`tool`、`venv` に背景色を付け、文字を黒で描きます。

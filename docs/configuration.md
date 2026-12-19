@@ -100,14 +100,20 @@ format = " %F{black}$path%f$lock "
 配列内の順序が表示順になり、空配列でその位置の表示を省けます。
 
 ```toml
-left = ["dir", "git"]
-right = ["tools"]
+left = ["os", "dir", "git"]
+right = ["tools", "aws", "gcloud", "azure", "kubernetes", "time"]
 input = ["arrow"]
 ```
 
 | 表示項目 | 内容 |
 | --- | --- |
+| `os` | OS 名（同梱テーマではロゴ） |
 | `dir` | カレントディレクトリ |
+| `time` | プロンプトを表示したときのローカル時刻（`HH:MM:SS`） |
+| `aws` | AWS のプロファイルとリージョン |
+| `gcloud` | Google Cloud のプロジェクト |
+| `azure` | Azure のサブスクリプション ID |
+| `kubernetes` | Kubernetes のコンテキストと、設定されている場合は名前空間 |
 | `git` | ブランチ名と変更状態 |
 | `tools` | プロジェクトに該当するツールのバージョン |
 | `node`、`rust` など | 指定したツールのバージョン |
@@ -127,6 +133,25 @@ input = ["arrow"]
 - `tools` はプロジェクトに該当するツールのバージョンをまとめて表示します。
   `right = ["node", "python", "rust", "venv"]` のように個別に指定すると、指定したツールだけを調べます。
   ツールの識別名と判定方法は [ツール一覧](../crates/yamato-core/src/catalog.rs) にあります。
+
+クラウドの項目はシェルの変数だけを参照し、値がない項目は省きます。
+各 CLI の設定ファイルや認証情報は読みません。
+
+- `aws` は `AWS_PROFILE` と `AWS_REGION` を使います。
+  `AWS_REGION` が空なら `AWS_DEFAULT_REGION` を使います。
+  両方の情報がある場合は `aws:dev (ap-northeast-1)`、片方だけなら `aws:dev` や `aws:ap-northeast-1` と表示します。
+- `gcloud` は `CLOUDSDK_CORE_PROJECT`、空なら `GOOGLE_CLOUD_PROJECT` を使います。
+- `azure` は `AZURE_SUBSCRIPTION_ID` を使います。
+
+`kubernetes` を配置すると、バックエンドが `KUBECONFIG` のファイルを裏で読みます。
+複数のパスは `:` で区切り、同じキーは先のファイルを優先します。
+未設定または空なら `$HOME/.kube/config` を読みます。
+`current-context` がなければ省き、名前空間があれば `k8s:dev (team)` のように表示します。
+`kubectl` の実行やクラスターへの接続は行いません。
+読み込みは通常ファイル 1 つにつき 4 MiB までです。
+
+`time` は空 Enter を含め、新しいプロンプトごとに更新します。
+入力中の再描画では時刻を保ちます。
 
 次のように書くと 1 行にできます。
 
@@ -157,6 +182,12 @@ input = ["dir", "git", "arrow"]
 | `[git]` | `format` | `$branch` はブランチ名、`$status` は変更がある場合だけ `status_format` を展開したもの |
 | `[git]` | `status_format` | `$flags` は Git の状態の記号 |
 | `[tool]` | `format` | `$name` はツールの識別名、`$version` はバージョン |
+| `[os]` | `format` | `$name` は OS 名、`$symbol` は macOS または Linux の Nerd Font ロゴ（ほかの OS ではどちらも `OSTYPE`） |
+| `[time]` | `format` | `$time` はローカル時刻 |
+| `[aws]` | `format` | `$profile` はプロファイル、`$region` はリージョン、`$name` は両者をまとめた表示値 |
+| `[gcloud]` | `format` | `$project` はプロジェクト |
+| `[azure]` | `format` | `$subscription` はサブスクリプション ID |
+| `[kubernetes]` | `format` | `$context` はコンテキスト名、`$namespace` は名前空間、`$name` は両者をまとめた表示値 |
 | `[venv]` | `format` | `$name` は仮想環境の名前 |
 | `[arrow]` | `format` | 直前のコマンドが成功したときの矢印 |
 | `[arrow]` | `error_format` | 直前のコマンドが失敗したときの矢印 |
@@ -264,8 +295,8 @@ instant = true
 指定した場合だけ使います。
 
 ```toml
-left = ["dir", "git"]
-right = ["tools"]
+left = ["os", "dir", "git"]
+right = ["tools", "aws", "gcloud", "azure", "kubernetes", "time"]
 input = ["arrow"]
 add_newline = true
 instant = false
@@ -300,6 +331,24 @@ untracked = "?"
 
 [tool]
 format = "%B%F{yellow}$name v$version%f%b"
+
+[os]
+format = "$name"
+
+[time]
+format = "$time"
+
+[aws]
+format = "%F{yellow}aws:$name%f"
+
+[gcloud]
+format = "%F{blue}gcp:$project%f"
+
+[azure]
+format = "%F{cyan}azure:$subscription%f"
+
+[kubernetes]
+format = "%F{cyan}k8s:$name%f"
 
 [venv]
 format = "%F{green}$name%f"
