@@ -1,5 +1,6 @@
 [os]
-format = "$symbol"
+format = " %F{#1e1e2e}$symbol%f "
+bg = "#cdd6f4"
 
 [dir]
 format = " %F{#1e1e2e}$path%f$lock "
@@ -42,6 +43,26 @@ format = " %F{#1e1e2e}\ue755 $version%f "
 [venv]
 format = " %F{#1e1e2e}$name%f "
 bg = "#a6e3a1"
+
+[aws]
+format = " %F{#1e1e2e}\U000f0e0f $name%f "
+bg = "#fab387"
+
+[gcloud]
+format = " %F{#1e1e2e}\U000f11f6 $project%f "
+bg = "#a6e3a1"
+
+[azure]
+format = " %F{#1e1e2e}\U000f0805 $subscription%f "
+bg = "#89dceb"
+
+[kubernetes]
+format = " %F{#1e1e2e}\U000f10fe $name%f "
+bg = "#b4befe"
+
+[time]
+format = " %F{#1e1e2e}\U000f0150 $time%f "
+bg = "#cdd6f4"
 
 [arrow]
 format = "%B%F{#a6e3a1}❯%f%b"
