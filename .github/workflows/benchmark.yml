@@ -1,0 +1,97 @@
+name: Benchmark
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - plugin/**
+      - "**.zsh"
+      - "**.rs"
+      - .github/workflows/benchmark.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+env:
+  NAME: Prompt
+  TOOL: customSmallerIsBetter
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-zsh
+      # benchmark_prompt waits for the Rust version, so rustc must be on PATH.
+      - name: Install Rust
+        id: rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          echo "version=$(rustc --version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-release-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-release-${{ runner.os }}-${{ steps.rust.outputs.version }}-
+      # Run one at a time so that the benchmarks do not slow each other down.
+      - name: Run benchmarks
+        run: |
+          for name in benchmark_prompt benchmark_config; do
+            cargo test --release --locked --test prompt "$name" -- --ignored --nocapture --exact
+          done > "$RUNNER_TEMP/output.txt"
+          cat "$RUNNER_TEMP/output.txt"
+      - name: Convert to JSON
+        run: |
+          jq -Rn '
+            [inputs
+              | capture("^(?<name>.+): p50=(?<p50>[0-9.]+) ms p95=(?<p95>[0-9.]+) ms$")
+              | .name as $name
+              | ("p50", "p95") as $p
+              | {name: "\($name) \($p)", unit: "ms", value: (.[$p] | tonumber)}]
+            | if length == 0 then error("No benchmark results found.") else . end
+          ' "$RUNNER_TEMP/output.txt" > "$RUNNER_TEMP/benchmark.json"
+          cat "$RUNNER_TEMP/benchmark.json"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: benchmark
+          path: ${{ runner.temp }}/benchmark.json
+      # Compares with the latest result on gh-pages and never fails on a regression.
+      # The action commits to gh-pages locally but does not push it.
+      - name: Compare with main
+        if: github.event_name == 'pull_request'
+        uses: benchmark-action/github-action-benchmark@v1
+        with:
+          name: ${{ env.NAME }}
+          tool: ${{ env.TOOL }}
+          output-file-path: ${{ runner.temp }}/benchmark.json
+          github-token: ${{ github.token }}
+          summary-always: true
+
+  # Only this job can write, and only for pushes to main.
+  record:
+    needs: benchmark
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: benchmark
+          path: ${{ runner.temp }}
+      - uses: benchmark-action/github-action-benchmark@v1
+        with:
+          name: ${{ env.NAME }}
+          tool: ${{ env.TOOL }}
+          output-file-path: ${{ runner.temp }}/benchmark.json
+          github-token: ${{ github.token }}
+          auto-push: true
+          summary-always: true
