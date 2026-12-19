@@ -1,0 +1,24 @@
+# Dracula: Powerline 風のセグメントを Dracula の配色で描く。
+# 24 bit 色に対応した端末と、Nerd Font などの Powerline 記号を含むフォントが必要。
+
+[dir]
+format = " %F{#282a36}$path%f$lock "
+lock_format = " %F{#282a36}\uf023%f"
+bg = "#bd93f9"
+
+[git]
+format = " %F{#282a36}\ue0a0 $branch%f$status "
+status_format = " %F{#282a36}$flags%f"
+bg = "#ff79c6"
+
+[tool]
+format = " %F{#282a36}$name $version%f "
+bg = "#f1fa8c"
+
+[venv]
+format = " %F{#282a36}$name%f "
+bg = "#50fa7b"
+
+[arrow]
+format = "%B%F{#50fa7b}❯%f%b"
+error_format = "%B%F{#ff5555}❯%f%b"

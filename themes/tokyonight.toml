@@ -1,0 +1,24 @@
+# Tokyo Night: Powerline 風のセグメントを Tokyo Night の配色で描く。
+# 24 bit 色に対応した端末と、Nerd Font などの Powerline 記号を含むフォントが必要。
+
+[dir]
+format = " %F{#1a1b26}$path%f$lock "
+lock_format = " %F{#1a1b26}\uf023%f"
+bg = "#7aa2f7"
+
+[git]
+format = " %F{#1a1b26}\ue0a0 $branch%f$status "
+status_format = " %F{#1a1b26}$flags%f"
+bg = "#bb9af7"
+
+[tool]
+format = " %F{#1a1b26}$name $version%f "
+bg = "#e0af68"
+
+[venv]
+format = " %F{#1a1b26}$name%f "
+bg = "#9ece6a"
+
+[arrow]
+format = "%B%F{#9ece6a}❯%f%b"
+error_format = "%B%F{#f7768e}❯%f%b"

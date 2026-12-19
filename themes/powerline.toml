@@ -1,0 +1,20 @@
+# Powerline: 端末の 16 色で描く Powerline 風のセグメント。
+# Nerd Font などの Powerline 記号を含むフォントが必要。
+
+[dir]
+format = " %F{black}$path%f$lock "
+lock_format = " %F{black}\uf023%f"
+bg = "blue"
+
+[git]
+format = " %F{black}\ue0a0 $branch%f$status "
+status_format = " %F{black}$flags%f"
+bg = "green"
+
+[tool]
+format = " %F{black}$name $version%f "
+bg = "yellow"
+
+[venv]
+format = " %F{black}$name%f "
+bg = "cyan"
