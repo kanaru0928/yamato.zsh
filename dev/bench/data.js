@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797703951928,
+  "lastUpdate": 1797704830010,
   "repoUrl": "https://github.com/kanaru0928/yamato.zsh",
   "entries": {
     "Prompt": [
@@ -419,6 +419,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "first arrow with config p95",
             "value": 5.455,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "kanaru0928@gmail.com",
+            "name": "Kanaru Azuma",
+            "username": "kanaru0928"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e44f927bc96b37df0daf61ebb9be0502ef76ec8c",
+          "message": "Merge pull request #54 from kanaru0928/fix/prompt-segment-themes\n\nfix(plugin): 同梱テーマの追加項目にアイコンと Powerline の配色を適用する",
+          "timestamp": "2026-12-20T03:26:25+09:00",
+          "tree_id": "ae31089fe61599225b32d7150f24b068dfcb910b",
+          "url": "https://github.com/kanaru0928/yamato.zsh/commit/e44f927bc96b37df0daf61ebb9be0502ef76ec8c"
+        },
+        "date": 1797704829669,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "first arrow p50",
+            "value": 7.368,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow p95",
+            "value": 7.557,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p50",
+            "value": 1.869,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p95",
+            "value": 1.935,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p50",
+            "value": 24.345,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p95",
+            "value": 26.487,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p50",
+            "value": 60.327,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p95",
+            "value": 61.876,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p50",
+            "value": 6.862,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p95",
+            "value": 7.119,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p50",
+            "value": 6.88,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p95",
+            "value": 7.36,
             "unit": "ms"
           }
         ]
