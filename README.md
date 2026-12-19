@@ -17,6 +17,8 @@ yamato/src git:main [!?]                              rust v1.100.0
 - 取得した情報をキャッシュし、空 Enter では期限切れの項目だけを取得し直します。
 - 表示項目の並びと書式を TOML の設定ファイルで変えられます。
   Powerline 風の表示にもできます。
+- 見た目の設定をテーマファイルにまとめて読み込めます。
+- 既定の表示は Nerd Font がなくても崩れません。
 
 ## 動作環境
 
@@ -61,7 +63,7 @@ echo 'source ~/.yamato/yamato.plugin.zsh' >> ~/.zshrc
 ## 設定
 
 設定ファイルは不要です。
-変えたい場合は、`~/.config/yamato/yamato.toml` に変えたいキーだけを書きます。
+変えたい場合は、`${XDG_CONFIG_HOME:-$HOME/.config}/yamato/yamato.toml` に変えたいキーだけを書きます。
 
 ```toml
 # 1 行目の右側に表示するツールを絞る
@@ -88,7 +90,7 @@ Git の情報とツールのバージョンを得るため、バックエンド�
 ## ドキュメント
 
 - [インストール](docs/installation.md): バックエンドの取得と `zcompile`
-- [設定](docs/configuration.md): 設定ファイル、表示項目、書式、既定値
+- [設定](docs/configuration.md): 設定ファイル、テーマ、表示項目、書式、既定値
 - [仕組み](docs/how-it-works.md): 情報の取得と再検証、外部コマンドを実行する範囲
 - [ベンチマーク](https://kanaru0928.github.io/yamato.zsh/dev/bench/): `main` での初回表示までの時間の推移
 - [開発に参加する](CONTRIBUTING.md): ビルド、テスト、リリース

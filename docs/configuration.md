@@ -4,6 +4,7 @@
 既定の表示を変えたい場合に、TOML の設定ファイルを使います。
 
 - [設定ファイル](#設定ファイル)
+- [テーマ](#テーマ)
 - [表示項目と配置](#表示項目と配置)
 - [書式](#書式)
 - [Git の状態の記号](#git-の状態の記号)
@@ -18,7 +19,10 @@
 次の順に探し、最初に見つかった 1 つだけを読みます。
 
 1. `$HOME/yamato.toml`
-2. `$HOME/.config/yamato/yamato.toml`
+2. `${XDG_CONFIG_HOME:-$HOME/.config}/yamato/yamato.toml`
+
+`XDG_CONFIG_HOME` が空か相対パスの場合は `$HOME/.config` を使います。
+バックエンドは環境変数を読むので、`XDG_CONFIG_HOME` は `export` しておきます。
 
 変えたいキーだけを書けば、書かなかったキーには既定値が入ります。
 値には文字列、整数、真偽値、文字列の配列を使えます。
@@ -52,6 +56,42 @@ zsh はプラグインの読み込み時にこのスクリプトを読みます�
 設定ファイルを読めない場合は、前回のスクリプトを残します。
 設定ファイルがなくなると、スクリプトを削除します。
 
+## テーマ
+
+見た目の設定を別の TOML ファイルにまとめ、テーマとして読み込めます。
+設定ファイルの最上位に `theme` を書くと、そのファイルを読みます。
+
+```toml
+theme = "powerline"
+```
+
+- `/` を含まない名前は `${XDG_CONFIG_HOME:-$HOME/.config}/yamato/themes/<名前>.toml` を読みます。
+- `/` を含む場合はファイルのパスとして扱います。
+  相対パスは設定ファイルのあるディレクトリから、`~/` で始まるパスはホームから探します。
+
+テーマファイルには設定ファイルと同じキーを書けます。
+設定ファイルに書いたキーはテーマより優先し、テーブルはキーごとに重ねます。
+次の例では、`[dir]` の `format` だけを設定ファイルの値に置き換え、テーマの `bg` はそのまま使います。
+
+```toml
+# ~/.config/yamato/themes/powerline.toml
+[dir]
+format = " %F{black}$path%f "
+bg = "blue"
+```
+
+```toml
+# ~/.config/yamato/yamato.toml
+theme = "powerline"
+
+[dir]
+format = " %F{black}$path%f$lock "
+```
+
+テーマファイルに書いた `theme` は無視します。
+テーマファイルを読めない場合は、設定ファイルを読めない場合と同じく前回のスクリプトを残します。
+テーマファイルの変更も、設定ファイルの変更と同じタイミングで反映します。
+
 ## 表示項目と配置
 
 プロンプトは 1 行目の左側（`left`）と右側（`right`）、入力行（`input`）からなります。
@@ -79,7 +119,7 @@ input = ["arrow"]
   階層数やリポジトリのルートでパスの先頭を省いたときは、`[dir]` の `truncation_prefix` をパスの前に付けます。
   `truncation_prefix = ".../"` とすると `.../hoge/fuga/piyo` のように表示します。
   この文字列は書式として解釈せず、そのまま表示します。
-  書き込みできない場所には鍵の記号を付けます。
+  書き込みできない場所には `[ro]` を付けます。
 - `git` はブランチ名、または detached HEAD のコミット ID の先頭 7 桁を表示します。
   変更状態は [Git の状態の記号](#git-の状態の記号) で示します。
 - `tools` はプロジェクトに該当するツールのバージョンをまとめて表示します。
@@ -217,6 +257,7 @@ instant = true
 ## 既定の設定
 
 次の内容は、設定ファイルがない場合の既定値と同じです。
+既定の表示は Nerd Font などの記号を含むフォントがなくても表示できます。
 背景色の `bg` と、`[rust]` の `format` のようなツールごとの書式には既定値がありません。
 指定した場合だけ使います。
 
@@ -237,7 +278,7 @@ depth = 3
 repo = true
 truncation_prefix = ""
 format = "%B%F{cyan}$path%f%b$lock"
-lock_format = " %F{red}\ue0a2%f"
+lock_format = " %F{red}[ro]%f"
 
 [git]
 format = "%B%F{magenta}git:$branch%f%b$status"
@@ -272,6 +313,7 @@ error_format = "%B%F{red}❯%f%b"
 最上位のキーは `YAMATO_<キー>`、テーブル内のキーは `YAMATO_<テーブル>_<キー>` の変数になります。
 `[git.symbols]` は連想配列 `YAMATO_GIT_SYMBOLS` になります。
 変数は設定ファイルより優先します。
+`theme` だけは zsh の変数で指定できず、設定ファイルにだけ書けます。
 
 ```zsh
 YAMATO_RIGHT=(node python rust venv)
