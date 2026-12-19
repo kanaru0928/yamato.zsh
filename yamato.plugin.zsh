@@ -207,13 +207,11 @@ _yamato_add() {
   [[ ! -o promptpercent ]] || bgs[$key]=$bg
 }
 
-typeset -g _yamato_time
+typeset -g _yamato_time _yamato_time_key _yamato_cached_time
+typeset -gA _yamato_enabled
+typeset -ga _yamato_sources
 typeset -g _yamato_segment _yamato_base_prompt
 typeset -g _yamato_env _yamato_items _yamato_current_env _yamato_current_items
-typeset -ga _yamato_env_names=(
-  PATH HOME VIRTUAL_ENV RUSTUP_TOOLCHAIN PYENV_VERSION JAVA_HOME GOTOOLCHAIN
-  GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
-)
 typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
 typeset -gi _yamato_prompt_checked=0 _yamato_suppress_value=0 _yamato_status=0
 typeset -gi _yamato_requested=0
@@ -243,19 +241,38 @@ _yamato_preexec() {
   _yamato_expires=()
 }
 
+# Rebuild the lists only when the configured items change. Moving an
+# item between rows without changing their combined order is layout-only.
+_yamato_select_items() {
+  local item
+  _yamato_enabled=()
+  for item in "${YAMATO_LEFT[@]}" "${YAMATO_RIGHT[@]}" "${YAMATO_INPUT[@]}"; do
+    [[ -z $item ]] || _yamato_enabled[$item]=1
+  done
+  _yamato_sources=(directory tools)
+  if ((_yamato_enabled[kubernetes])); then
+    _yamato_sources+=(kubernetes)
+  fi
+}
+
 # Each field is nonempty. A bare name unsets an inherited variable, while
 # NAME= sets an empty value. A second NUL terminates the complete request.
 _yamato_same_context() {
-  local key
-  _yamato_current_items="${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}"
-  _yamato_current_env=$PWD$'\0'
-  local -a names=("${_yamato_env_names[@]}")
-  [[ " $_yamato_current_items " != *' kubernetes '* ]] || names+=(KUBECONFIG)
-  for key in "${names[@]}"; do
-    _yamato_current_env+=$key
-    ((! ${+parameters[$key]})) || _yamato_current_env+="=${(P)key}"
-    _yamato_current_env+=$'\0'
-  done
+  if [[ $_yamato_current_items != "${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}" ]]; then
+    _yamato_current_items="${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}"
+    _yamato_select_items
+  fi
+  # This runs both before drawing and at line-init. Expand the fields in
+  # one pass, preserving the difference between an unset and an empty value.
+  local -a fields=(
+    "$PWD" "PATH${PATH+=$PATH}" "HOME${HOME+=$HOME}"
+    "VIRTUAL_ENV${VIRTUAL_ENV+=$VIRTUAL_ENV}" "RUSTUP_TOOLCHAIN${RUSTUP_TOOLCHAIN+=$RUSTUP_TOOLCHAIN}"
+    "PYENV_VERSION${PYENV_VERSION+=$PYENV_VERSION}" "JAVA_HOME${JAVA_HOME+=$JAVA_HOME}"
+    "GOTOOLCHAIN${GOTOOLCHAIN+=$GOTOOLCHAIN}" "GIT_DIR${GIT_DIR+=$GIT_DIR}"
+    "GIT_WORK_TREE${GIT_WORK_TREE+=$GIT_WORK_TREE}" "GIT_INDEX_FILE${GIT_INDEX_FILE+=$GIT_INDEX_FILE}"
+  )
+  ((! _yamato_enabled[kubernetes])) || fields+=("KUBECONFIG${KUBECONFIG+=$KUBECONFIG}")
+  _yamato_current_env=${(pj:\0:)fields}$'\0'
   [[ $_yamato_env == "$_yamato_current_env" && $_yamato_items == "$_yamato_current_items" ]]
 }
 
@@ -265,8 +282,7 @@ _yamato_precmd() {
   emulate -L zsh
   ((_yamato_instant_out < 0)) || _yamato_instant_finish
   ((! _yamato_reload)) || _yamato_load_config
-  local clock='%D{%H:%M:%S}'
-  _yamato_time=${(%)clock}
+  _yamato_time=''
   _yamato_new_prompt=1
   _yamato_prompt_checked=0
   _yamato_suppress_value=0
@@ -278,6 +294,11 @@ _yamato_precmd() {
     _yamato_prompt_checked=1
     if _yamato_same_context; then
       mode=cached
+    fi
+  else
+    if [[ $_yamato_current_items != "${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}" ]]; then
+      _yamato_current_items="${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}"
+      _yamato_select_items
     fi
   fi
   _yamato_layout "$mode"
@@ -339,11 +360,8 @@ _yamato_line_init() {
 
 _yamato_request() {
   local source
-  for source in directory tools kubernetes; do
-    if [[ $source == kubernetes && " $_yamato_items " != *' kubernetes '* ]]; then
-      _yamato_state[$source]=final
-      continue
-    fi
+  ((_yamato_enabled[kubernetes])) || _yamato_state[kubernetes]=final
+  for source in "${_yamato_sources[@]}"; do
     if ((EPOCHREALTIME * 1000 < ${_yamato_expires[$source]:-0})); then
       _yamato_state[$source]=final
     elif [[ -n ${_yamato_value[$source]} ]]; then
@@ -446,8 +464,10 @@ _yamato_instant() {
   setopt noclobber
   { exec {fd}>$file; } 2>/dev/null || return 0
   unsetopt noclobber
-  local clock='%D{%H:%M:%S}'
-  _yamato_time=${(%)clock}
+  if [[ $_yamato_current_items != "${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}" ]]; then
+    _yamato_current_items="${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}"
+    _yamato_select_items
+  fi
   _yamato_layout local
   REPLY=${(%%)_yamato_next}
   print -rn -- $REPLY
@@ -503,11 +523,13 @@ _yamato_sections() {
   local format value
   local -a values
   local -i depth=$YAMATO_DIR_DEPTH ahead=0 behind=0 truncated=0
-  ((depth >= 0)) || depth=0
-  local spec="%${depth}~" full='%~'
-  dir=${(%)spec}
-  # Both the depth limit and the repository root hide leading directories.
-  [[ $dir == "${(%)full}" ]] || truncated=1
+  if ((_yamato_enabled[dir])); then
+    ((depth >= 0)) || depth=0
+    local spec="%${depth}~" full='%~'
+    dir=${(%)spec}
+    # Both the depth limit and the repository root hide leading directories.
+    [[ $dir == "${(%)full}" ]] || truncated=1
+  fi
   if [[ $1 == cached ]]; then
     fields=("${(@ps:\t:)_yamato_value[directory]}")
     for field in "${fields[@]}"; do
@@ -560,30 +582,36 @@ _yamato_sections() {
       tools+=($name)
     done
   fi
-  if ((lock)); then
-    format=$YAMATO_DIR_LOCK_FORMAT values=()
-    for value in "${values[@]}"; do
-      format=${format//\$${value%%=*}/${${${(V)value#*=}//\%/%%}//\$/$'\3'}}
-    done
-    REPLY=${format//$'\3'/\$}
-    lock=$REPLY
+  if ((_yamato_enabled[dir])); then
+    if ((lock)); then
+      format=$YAMATO_DIR_LOCK_FORMAT values=()
+      for value in "${values[@]}"; do
+        format=${format//\$${value%%=*}/${${${(V)value#*=}//\%/%%}//\$/$'\3'}}
+      done
+      REPLY=${format//$'\3'/\$}
+      lock=$REPLY
+    fi
+    ((! truncated)) || dir=$YAMATO_DIR_TRUNCATION_PREFIX$dir
+    _yamato_add dir "$YAMATO_DIR_BG" "${YAMATO_DIR_FORMAT//\$lock/$mark}" path=$dir
+    sections[dir]=${sections[dir]//$mark/$lock}
   fi
-  ((! truncated)) || dir=$YAMATO_DIR_TRUNCATION_PREFIX$dir
-  _yamato_add dir "$YAMATO_DIR_BG" "${YAMATO_DIR_FORMAT//\$lock/$mark}" path=$dir
-  sections[dir]=${sections[dir]//$mark/$lock}
-  if ((_yamato_status)); then
-    _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_ERROR_FORMAT"
-  else
-    _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_FORMAT"
+  if ((_yamato_enabled[arrow])); then
+    if ((_yamato_status)); then
+      _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_ERROR_FORMAT"
+    else
+      _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_FORMAT"
+    fi
   fi
-  local os=$OSTYPE symbol
-  case $OSTYPE in
-    darwin*) os=macOS symbol=$'\uf179' ;;
-    linux*) os=Linux symbol=$'\uf17c' ;;
-    *) symbol=$os ;;
-  esac
-  _yamato_add os "$YAMATO_OS_BG" "$YAMATO_OS_FORMAT" name=$os symbol=$symbol
-  _yamato_add time "$YAMATO_TIME_BG" "$YAMATO_TIME_FORMAT" time=$_yamato_time
+  if ((_yamato_enabled[os])); then
+    local os=$OSTYPE symbol
+    case $OSTYPE in
+      darwin*) os=macOS symbol=$'\uf179' ;;
+      linux*) os=Linux symbol=$'\uf17c' ;;
+      *) symbol=$os ;;
+    esac
+    _yamato_add os "$YAMATO_OS_BG" "$YAMATO_OS_FORMAT" name=$os symbol=$symbol
+  fi
+  ((! _yamato_enabled[time])) || _yamato_add time "$YAMATO_TIME_BG" "$YAMATO_TIME_FORMAT" time=$_yamato_time
   if [[ -n $profile$region ]]; then
     local aws=${profile:-$region}
     [[ -z $profile || -z $region ]] || aws+=" ($region)"
@@ -591,7 +619,7 @@ _yamato_sections() {
   fi
   [[ -z $project ]] || _yamato_add gcloud "$YAMATO_GCLOUD_BG" "$YAMATO_GCLOUD_FORMAT" project=$project
   [[ -z $subscription ]] || _yamato_add azure "$YAMATO_AZURE_BG" "$YAMATO_AZURE_FORMAT" subscription=$subscription
-  [[ -z ${VIRTUAL_ENV-} ]] || _yamato_add venv "$YAMATO_VENV_BG" "$YAMATO_VENV_FORMAT" name=${VIRTUAL_ENV:t}
+  [[ -z $_yamato_enabled[venv] || -z ${VIRTUAL_ENV-} ]] || _yamato_add venv "$YAMATO_VENV_BG" "$YAMATO_VENV_FORMAT" name=${VIRTUAL_ENV:t}
   return 0
 }
 
@@ -650,6 +678,32 @@ _yamato_join() {
 
 typeset -g _yamato_display _yamato_layout_key='' _yamato_layout_next=''
 typeset -gi _yamato_columns=0
+typeset -ga _yamato_tool_settings
+typeset -g _yamato_tool_fields
+
+# Freeze the time for redraws. zsh/datetime may not be loaded yet on
+# the first prompt, in which case there is no second to cache against.
+_yamato_clock() {
+  local second=$EPOCHSECONDS clock='%D{%H:%M:%S}'
+  local stamp="$second:${+TZ}:$TZ"
+  if [[ -z $second || $stamp != "$_yamato_time_key" ]]; then
+    _yamato_cached_time=${(%)clock}
+    _yamato_time_key=$stamp
+  fi
+  _yamato_time=$_yamato_cached_time
+}
+
+# Tool-specific overrides are the only setting names determined at runtime.
+_yamato_tool_keys() {
+  local field name
+  _yamato_tool_fields=$_yamato_value[tools]
+  _yamato_tool_settings=()
+  for field in "${(@ps:\t:)_yamato_tool_fields}"; do
+    name=${field%%=*}
+    [[ -n $name && $name != *[^[:alnum:]_]* ]] || continue
+    _yamato_tool_settings+=(YAMATO_${(U)name}_FORMAT YAMATO_${(U)name}_BG)
+  done
+}
 
 _yamato_layout() {
   local -A sections bgs
@@ -663,14 +717,59 @@ _yamato_layout() {
   _yamato_columns=$COLUMNS
   # Empty Enter repeats the same inputs, so reuse the last prompt for them.
   local key=$1$'\1'$COLUMNS$'\1'$_yamato_status$'\1'$options[promptpercent]
-  key+=$options[promptbang]$options[promptsubst]$'\1'${(%):-%~}$'\1'${VIRTUAL_ENV-}
-  local profile=${AWS_PROFILE-} region=${AWS_REGION:-${AWS_DEFAULT_REGION-}}
-  local project=${CLOUDSDK_CORE_PROJECT:-${GOOGLE_CLOUD_PROJECT-}} subscription=${AZURE_SUBSCRIPTION_ID-}
-  key+=$'\1'$_yamato_time$'\1'$OSTYPE$'\1'$profile$'\1'$region$'\1'$project$'\1'$subscription
-  key+=$'\1'$_yamato_value[directory]$'\1'$_yamato_value[tools]$'\1'$_yamato_value[kubernetes]
-  for name in ${(ko)parameters[(I)YAMATO_*]}; do
-    key+=$'\1'$name=${(Pkvj:\2:)name}
-  done
+  key+=$options[promptbang]$options[promptsubst]
+  # Read live settings directly, including changes made by hooks/widgets.
+  # Scanning and sorting every YAMATO_* parameter costs a pass per Enter.
+  local -a settings=(
+    "${(j: :)YAMATO_LEFT}" "${(j: :)YAMATO_RIGHT}" "${(j: :)YAMATO_INPUT}"
+    "$YAMATO_SEPARATOR" "$YAMATO_FILL" "$YAMATO_FILL_FORMAT" "$YAMATO_ADD_NEWLINE"
+    "$YAMATO_LEFT_DIVIDER" "$YAMATO_RIGHT_DIVIDER"
+  )
+  local profile='' region='' project='' subscription=''
+  if ((_yamato_enabled[dir])); then
+    settings+=("${(%):-%~}" "$YAMATO_DIR_DEPTH" "$YAMATO_DIR_REPO" "$YAMATO_DIR_TRUNCATION_PREFIX"
+      "$YAMATO_DIR_FORMAT" "$YAMATO_DIR_LOCK_FORMAT" "$YAMATO_DIR_BG")
+  fi
+  if ((_yamato_enabled[git])); then
+    settings+=("$YAMATO_GIT_FORMAT" "$YAMATO_GIT_STATUS_FORMAT" "$YAMATO_GIT_BG" "${(@kv)YAMATO_GIT_SYMBOLS}")
+  fi
+  if ((_yamato_enabled[arrow])); then
+    settings+=("$YAMATO_ARROW_FORMAT" "$YAMATO_ARROW_ERROR_FORMAT" "$YAMATO_ARROW_BG")
+  fi
+  if ((_yamato_enabled[venv])); then
+    settings+=("$VIRTUAL_ENV" "$YAMATO_VENV_FORMAT" "$YAMATO_VENV_BG")
+  fi
+  if ((_yamato_enabled[os])); then
+    settings+=("$OSTYPE" "$YAMATO_OS_FORMAT" "$YAMATO_OS_BG")
+  fi
+  if ((_yamato_enabled[time])); then
+    [[ -n $_yamato_time ]] || _yamato_clock
+    settings+=("$_yamato_time" "$YAMATO_TIME_FORMAT" "$YAMATO_TIME_BG")
+  fi
+  if ((_yamato_enabled[aws])); then
+    profile=$AWS_PROFILE region=${AWS_REGION:-$AWS_DEFAULT_REGION}
+    settings+=("$profile" "$region" "$YAMATO_AWS_FORMAT" "$YAMATO_AWS_BG")
+  fi
+  if ((_yamato_enabled[gcloud])); then
+    project=${CLOUDSDK_CORE_PROJECT:-$GOOGLE_CLOUD_PROJECT}
+    settings+=("$project" "$YAMATO_GCLOUD_FORMAT" "$YAMATO_GCLOUD_BG")
+  fi
+  if ((_yamato_enabled[azure])); then
+    subscription=$AZURE_SUBSCRIPTION_ID
+    settings+=("$subscription" "$YAMATO_AZURE_FORMAT" "$YAMATO_AZURE_BG")
+  fi
+  if ((_yamato_enabled[kubernetes])); then
+    settings+=("$_yamato_value[kubernetes]" "$YAMATO_KUBERNETES_FORMAT" "$YAMATO_KUBERNETES_BG")
+  fi
+  settings+=("$_yamato_value[directory]" "$_yamato_value[tools]")
+  if [[ -n $_yamato_value[tools] ]]; then
+    [[ $_yamato_tool_fields == "$_yamato_value[tools]" ]] || _yamato_tool_keys
+    settings+=("$YAMATO_TOOL_FORMAT" "$YAMATO_TOOL_BG")
+    for name in "${_yamato_tool_settings[@]}"; do
+      settings+=("${+parameters[$name]}" "${(P)name}")
+    done
+  fi
+  key+=${(pj:\0:)settings}
   if [[ $key == "$_yamato_layout_key" ]]; then
     _yamato_next=$_yamato_layout_next
     return

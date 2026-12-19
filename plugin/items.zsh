@@ -4,11 +4,13 @@ _yamato_sections() {
   local format value
   local -a values
   local -i depth=$YAMATO_DIR_DEPTH ahead=0 behind=0 truncated=0
-  ((depth >= 0)) || depth=0
-  local spec="%${depth}~" full='%~'
-  dir=${(%)spec}
-  # Both the depth limit and the repository root hide leading directories.
-  [[ $dir == "${(%)full}" ]] || truncated=1
+  if ((_yamato_enabled[dir])); then
+    ((depth >= 0)) || depth=0
+    local spec="%${depth}~" full='%~'
+    dir=${(%)spec}
+    # Both the depth limit and the repository root hide leading directories.
+    [[ $dir == "${(%)full}" ]] || truncated=1
+  fi
   if [[ $1 == cached ]]; then
     fields=("${(@ps:\t:)_yamato_value[directory]}")
     for field in "${fields[@]}"; do
@@ -58,27 +60,33 @@ _yamato_sections() {
       tools+=($name)
     done
   fi
-  if ((lock)); then
-    format=$YAMATO_DIR_LOCK_FORMAT values=()
-    _yamato_format
-    lock=$REPLY
+  if ((_yamato_enabled[dir])); then
+    if ((lock)); then
+      format=$YAMATO_DIR_LOCK_FORMAT values=()
+      _yamato_format
+      lock=$REPLY
+    fi
+    ((! truncated)) || dir=$YAMATO_DIR_TRUNCATION_PREFIX$dir
+    _yamato_add dir "$YAMATO_DIR_BG" "${YAMATO_DIR_FORMAT//\$lock/$mark}" path=$dir
+    sections[dir]=${sections[dir]//$mark/$lock}
   fi
-  ((! truncated)) || dir=$YAMATO_DIR_TRUNCATION_PREFIX$dir
-  _yamato_add dir "$YAMATO_DIR_BG" "${YAMATO_DIR_FORMAT//\$lock/$mark}" path=$dir
-  sections[dir]=${sections[dir]//$mark/$lock}
-  if ((_yamato_status)); then
-    _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_ERROR_FORMAT"
-  else
-    _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_FORMAT"
+  if ((_yamato_enabled[arrow])); then
+    if ((_yamato_status)); then
+      _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_ERROR_FORMAT"
+    else
+      _yamato_add arrow "$YAMATO_ARROW_BG" "$YAMATO_ARROW_FORMAT"
+    fi
   fi
-  local os=$OSTYPE symbol
-  case $OSTYPE in
-    darwin*) os=macOS symbol=$'\uf179' ;;
-    linux*) os=Linux symbol=$'\uf17c' ;;
-    *) symbol=$os ;;
-  esac
-  _yamato_add os "$YAMATO_OS_BG" "$YAMATO_OS_FORMAT" name=$os symbol=$symbol
-  _yamato_add time "$YAMATO_TIME_BG" "$YAMATO_TIME_FORMAT" time=$_yamato_time
+  if ((_yamato_enabled[os])); then
+    local os=$OSTYPE symbol
+    case $OSTYPE in
+      darwin*) os=macOS symbol=$'\uf179' ;;
+      linux*) os=Linux symbol=$'\uf17c' ;;
+      *) symbol=$os ;;
+    esac
+    _yamato_add os "$YAMATO_OS_BG" "$YAMATO_OS_FORMAT" name=$os symbol=$symbol
+  fi
+  ((! _yamato_enabled[time])) || _yamato_add time "$YAMATO_TIME_BG" "$YAMATO_TIME_FORMAT" time=$_yamato_time
   if [[ -n $profile$region ]]; then
     local aws=${profile:-$region}
     [[ -z $profile || -z $region ]] || aws+=" ($region)"
@@ -86,6 +94,6 @@ _yamato_sections() {
   fi
   [[ -z $project ]] || _yamato_add gcloud "$YAMATO_GCLOUD_BG" "$YAMATO_GCLOUD_FORMAT" project=$project
   [[ -z $subscription ]] || _yamato_add azure "$YAMATO_AZURE_BG" "$YAMATO_AZURE_FORMAT" subscription=$subscription
-  [[ -z ${VIRTUAL_ENV-} ]] || _yamato_add venv "$YAMATO_VENV_BG" "$YAMATO_VENV_FORMAT" name=${VIRTUAL_ENV:t}
+  [[ -z $_yamato_enabled[venv] || -z ${VIRTUAL_ENV-} ]] || _yamato_add venv "$YAMATO_VENV_BG" "$YAMATO_VENV_FORMAT" name=${VIRTUAL_ENV:t}
   return 0
 }

@@ -238,6 +238,10 @@ YAMATO_RIGHT=(node rust)
     p.expect("node v20.0.0 rust v1.90.0");
     p.send("touch fail\r");
     p.expect("node v22.1.0 rust v1.90.0");
+    p.send("YAMATO_NODE_FORMAT='N $version'\r");
+    p.expect("N 22.1.0 rust v1.90.0");
+    p.send("unset YAMATO_NODE_FORMAT\r");
+    p.expect("node v22.1.0 rust v1.90.0");
     p.send("[[ ! -e unexpected ]] && print selec''ted\r");
     p.expect("selected\r\n");
 }
@@ -497,4 +501,53 @@ bindkey '^G' refresh_clock
         next.contains("again:") && !next.contains(&clock),
         "{next:?}"
     );
+}
+
+#[test]
+fn placement_controls_clock_and_kubeconfig_sampling() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_BIN=/nonexistent
+YAMATO_LEFT=() YAMATO_RIGHT=()
+KUBECONFIG=probe
+_yamato_clock() { _yamato_time=sampled }
+"#,
+    );
+    p.send("[[ -z $_yamato_time && $_yamato_env != *KUBECONFIG* ]] && print both''-off\r");
+    p.expect("both-off\r\n");
+    p.expect(ARROW);
+    p.send("YAMATO_INPUT=(time kubernetes arrow)\r");
+    p.expect(&format!("sampled {ARROW}"));
+    p.send("[[ $_yamato_env == *KUBECONFIG=probe* ]] && print kube''-enabled\r");
+    p.expect("kube-enabled\r\n");
+    p.expect(ARROW);
+    p.send("YAMATO_INPUT=(arrow)\r");
+    assert!(!p.expect(ARROW).contains("sampled"));
+}
+
+#[test]
+fn clock_reuses_only_the_same_second_and_timezone() {
+    let mut p = Prompt::real(
+        r#"
+YAMATO_BIN=/nonexistent
+YAMATO_LEFT=() YAMATO_RIGHT=()
+check_clock() {
+  local -h EPOCHSECONDS=100
+  local TZ=UTC0
+  _yamato_clock
+  _yamato_cached_time=sentinel
+  _yamato_clock
+  [[ $_yamato_time == sentinel ]] || return 1
+  TZ=UTC1
+  _yamato_clock
+  [[ $_yamato_time != sentinel ]] || return 1
+  _yamato_cached_time=sentinel
+  EPOCHSECONDS=101
+  _yamato_clock
+  [[ $_yamato_time != sentinel ]]
+}
+"#,
+    );
+    p.send("check_clock && print clock''-ok\r");
+    p.expect("clock-ok\r\n");
 }

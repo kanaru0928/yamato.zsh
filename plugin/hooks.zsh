@@ -1,10 +1,8 @@
-typeset -g _yamato_time
+typeset -g _yamato_time _yamato_time_key _yamato_cached_time
+typeset -gA _yamato_enabled
+typeset -ga _yamato_sources
 typeset -g _yamato_segment _yamato_base_prompt
 typeset -g _yamato_env _yamato_items _yamato_current_env _yamato_current_items
-typeset -ga _yamato_env_names=(
-  PATH HOME VIRTUAL_ENV RUSTUP_TOOLCHAIN PYENV_VERSION JAVA_HOME GOTOOLCHAIN
-  GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
-)
 typeset -gi _yamato_context=0 _yamato_command=0 _yamato_new_prompt=0
 typeset -gi _yamato_prompt_checked=0 _yamato_suppress_value=0 _yamato_status=0
 typeset -gi _yamato_requested=0
@@ -34,19 +32,43 @@ _yamato_preexec() {
   _yamato_expires=()
 }
 
+# Rebuild the lists only when the configured items change. Moving an
+# item between rows without changing their combined order is layout-only.
+_yamato_select_items() {
+  local item
+  _yamato_enabled=()
+  for item in "${YAMATO_LEFT[@]}" "${YAMATO_RIGHT[@]}" "${YAMATO_INPUT[@]}"; do
+    [[ -z $item ]] || _yamato_enabled[$item]=1
+  done
+  _yamato_sources=(directory tools)
+  if ((_yamato_enabled[kubernetes])); then
+    _yamato_sources+=(kubernetes)
+  fi
+}
+
+# @inline
+_yamato_check_items() {
+  if [[ $_yamato_current_items != "${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}" ]]; then
+    _yamato_current_items="${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}"
+    _yamato_select_items
+  fi
+}
+
 # Each field is nonempty. A bare name unsets an inherited variable, while
 # NAME= sets an empty value. A second NUL terminates the complete request.
 _yamato_same_context() {
-  local key
-  _yamato_current_items="${(j: :)YAMATO_LEFT} ${(j: :)YAMATO_RIGHT} ${(j: :)YAMATO_INPUT}"
-  _yamato_current_env=$PWD$'\0'
-  local -a names=("${_yamato_env_names[@]}")
-  [[ " $_yamato_current_items " != *' kubernetes '* ]] || names+=(KUBECONFIG)
-  for key in "${names[@]}"; do
-    _yamato_current_env+=$key
-    ((! ${+parameters[$key]})) || _yamato_current_env+="=${(P)key}"
-    _yamato_current_env+=$'\0'
-  done
+  _yamato_check_items
+  # This runs both before drawing and at line-init. Expand the fields in
+  # one pass, preserving the difference between an unset and an empty value.
+  local -a fields=(
+    "$PWD" "PATH${PATH+=$PATH}" "HOME${HOME+=$HOME}"
+    "VIRTUAL_ENV${VIRTUAL_ENV+=$VIRTUAL_ENV}" "RUSTUP_TOOLCHAIN${RUSTUP_TOOLCHAIN+=$RUSTUP_TOOLCHAIN}"
+    "PYENV_VERSION${PYENV_VERSION+=$PYENV_VERSION}" "JAVA_HOME${JAVA_HOME+=$JAVA_HOME}"
+    "GOTOOLCHAIN${GOTOOLCHAIN+=$GOTOOLCHAIN}" "GIT_DIR${GIT_DIR+=$GIT_DIR}"
+    "GIT_WORK_TREE${GIT_WORK_TREE+=$GIT_WORK_TREE}" "GIT_INDEX_FILE${GIT_INDEX_FILE+=$GIT_INDEX_FILE}"
+  )
+  ((! _yamato_enabled[kubernetes])) || fields+=("KUBECONFIG${KUBECONFIG+=$KUBECONFIG}")
+  _yamato_current_env=${(pj:\0:)fields}$'\0'
   [[ $_yamato_env == "$_yamato_current_env" && $_yamato_items == "$_yamato_current_items" ]]
 }
 
@@ -56,8 +78,7 @@ _yamato_precmd() {
   emulate -L zsh
   ((_yamato_instant_out < 0)) || _yamato_instant_finish
   ((! _yamato_reload)) || _yamato_load_config
-  local clock='%D{%H:%M:%S}'
-  _yamato_time=${(%)clock}
+  _yamato_time=''
   _yamato_new_prompt=1
   _yamato_prompt_checked=0
   _yamato_suppress_value=0
@@ -70,6 +91,8 @@ _yamato_precmd() {
     if _yamato_same_context; then
       mode=cached
     fi
+  else
+    _yamato_check_items
   fi
   _yamato_layout "$mode"
   _yamato_segment=$_yamato_next
@@ -130,11 +153,8 @@ _yamato_line_init() {
 
 _yamato_request() {
   local source
-  for source in directory tools kubernetes; do
-    if [[ $source == kubernetes && " $_yamato_items " != *' kubernetes '* ]]; then
-      _yamato_state[$source]=final
-      continue
-    fi
+  ((_yamato_enabled[kubernetes])) || _yamato_state[kubernetes]=final
+  for source in "${_yamato_sources[@]}"; do
     if ((EPOCHREALTIME * 1000 < ${_yamato_expires[$source]:-0})); then
       _yamato_state[$source]=final
     elif [[ -n ${_yamato_value[$source]} ]]; then
