@@ -141,8 +141,21 @@ _yamato_defaults() {
   typeset -g YAMATO_GIT_STATUS_FORMAT=${YAMATO_GIT_STATUS_FORMAT-' %B%F{red}[$flags]%f%b'}
   typeset -g YAMATO_TOOL_FORMAT=${YAMATO_TOOL_FORMAT-'%B%F{yellow}$name v$version%f%b'}
   typeset -g YAMATO_VENV_FORMAT=${YAMATO_VENV_FORMAT-'%F{green}$name%f'}
-  typeset -g YAMATO_OS_FORMAT=${YAMATO_OS_FORMAT-'$name'}
-  typeset -g YAMATO_TIME_FORMAT=${YAMATO_TIME_FORMAT-'$time'}
+  typeset -g YAMATO_OS_BG=${YAMATO_OS_BG-${YAMATO_DIR_BG:+white}}
+  typeset -g YAMATO_TIME_BG=${YAMATO_TIME_BG-${YAMATO_TOOL_BG:+white}}
+  local os_format='%B%F{cyan}$name%f%b' time_format='%B%F{yellow}$time%f%b'
+  if [[ -n $YAMATO_OS_BG ]]; then
+    os_format=' %F{black}$symbol%f '
+  elif [[ $YAMATO_DIR_FORMAT == *$'\uf07b'* ]]; then
+    os_format='%B%F{cyan}$symbol%f%b'
+  fi
+  typeset -g YAMATO_OS_FORMAT=${YAMATO_OS_FORMAT-$os_format}
+  if [[ -n $YAMATO_TIME_BG ]]; then
+    time_format=$' %F{black}\U000f0150 $time%f '
+  elif [[ $YAMATO_OS_FORMAT == *'$symbol'* ]]; then
+    time_format=$'%B%F{yellow}\U000f0150 $time%f%b'
+  fi
+  typeset -g YAMATO_TIME_FORMAT=${YAMATO_TIME_FORMAT-$time_format}
   typeset -g YAMATO_AWS_FORMAT=${YAMATO_AWS_FORMAT-'%F{yellow}aws:$name%f'}
   typeset -g YAMATO_GCLOUD_FORMAT=${YAMATO_GCLOUD_FORMAT-'%F{blue}gcp:$project%f'}
   typeset -g YAMATO_AZURE_FORMAT=${YAMATO_AZURE_FORMAT-'%F{cyan}azure:$subscription%f'}

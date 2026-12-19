@@ -492,15 +492,13 @@ zle -N refresh_clock
 bindkey '^G' refresh_clock
 "#,
     );
-    let clock = p.initial.split_whitespace().last().unwrap().to_owned();
+    let initial = visible(&p.initial);
+    let clock = initial.split_whitespace().last().unwrap();
     p.send("\x07");
     p.expect(&format!("again:{clock}\r\n{ARROW}"));
     p.send("\r");
     let next = p.expect(ARROW);
-    assert!(
-        next.contains("again:") && !next.contains(&clock),
-        "{next:?}"
-    );
+    assert!(next.contains("again:") && !next.contains(clock), "{next:?}");
 }
 
 #[test]
@@ -510,6 +508,7 @@ fn placement_controls_clock_and_kubeconfig_sampling() {
 YAMATO_BIN=/nonexistent
 YAMATO_LEFT=() YAMATO_RIGHT=()
 KUBECONFIG=probe
+YAMATO_TIME_FORMAT='$time'
 _yamato_clock() { _yamato_time=sampled }
 "#,
     );
@@ -553,6 +552,54 @@ check_clock() {
 }
 
 #[test]
+fn local_segments_fall_back_to_directory_and_tool_styles() {
+    for (settings, left, right) in [
+        (
+            "YAMATO_DIR_BG=blue YAMATO_TOOL_BG=yellow YAMATO_DIR_FORMAT=' $path '",
+            " \u{f17c} \u{e0b0} / \u{e0b0}",
+            "\u{e0b2} \u{f0150} 12:34:56 ",
+        ),
+        (
+            "YAMATO_DIR_FORMAT='\u{f07b} $path'",
+            "\u{f17c} \u{f07b} /",
+            "\u{f0150} 12:34:56",
+        ),
+        (
+            "YAMATO_DIR_BG=blue YAMATO_TOOL_BG=yellow YAMATO_OS_BG='' YAMATO_TIME_BG='' YAMATO_OS_FORMAT='$name' YAMATO_TIME_FORMAT='at:$time'",
+            "Linux /\u{e0b0}",
+            "at:12:34:56",
+        ),
+    ] {
+        let output = std::process::Command::new("zsh")
+            .env_clear()
+            .env("LC_ALL", "C.UTF-8")
+            .env("YAMATO_CACHE_DIR", "/nonexistent")
+            .args([
+                "-ifc",
+                &format!(
+                    r#"
+{settings}
+source ./yamato.plugin.zsh
+cd /
+COLUMNS=80 OSTYPE=linux-gnu _yamato_time=12:34:56
+_yamato_same_context
+_yamato_layout local
+print -Pr -- "$_yamato_next"
+"#
+                ),
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let text = visible(&String::from_utf8(output.stdout).unwrap());
+        let header = text.lines().find(|line| line.contains("12:34:56")).unwrap();
+        assert!(header.starts_with(left), "{header:?}");
+        assert!(header.ends_with(right), "{header:?}");
+        assert_eq!(header.chars().count(), 79);
+    }
+}
+
+#[test]
 fn bundled_themes_draw_icons_and_join_visible_segments() {
     let home = tempfile::tempdir().unwrap();
     let cache = home.path().join("config.zsh");
@@ -587,6 +634,8 @@ unset AWS_PROFILE CLOUDSDK_CORE_PROJECT AZURE_SUBSCRIPTION_ID
 _yamato_value[kubernetes]=''
 _yamato_layout cached
 print -Pr -- "$_yamato_next"
+_yamato_layout local
+print -Pr -- "$_yamato_next"
 "#,
             ])
             .output()
@@ -598,7 +647,7 @@ print -Pr -- "$_yamato_next"
         );
         let text = visible(&String::from_utf8(output.stdout).unwrap());
         let headers: Vec<_> = text.lines().filter(|l| l.contains("12:34:56")).collect();
-        assert_eq!(headers.len(), 2, "{theme}: {text:?}");
+        assert_eq!(headers.len(), 3, "{theme}: {text:?}");
         for header in &headers {
             assert_eq!(header.chars().count(), 99, "{theme}: {header:?}");
             if theme == "nerdfont" {
@@ -634,5 +683,11 @@ print -Pr -- "$_yamato_next"
                 .ends_with(&[items[0], items[5]].join(sep)),
             "{theme}: {text}"
         );
+        assert!(
+            headers[2]
+                .trim_end()
+                .ends_with(&format!("{sep}{}", items[5]))
+        );
+        assert!(!headers[2].contains("1.9"));
     }
 }
