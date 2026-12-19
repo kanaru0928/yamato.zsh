@@ -63,7 +63,7 @@ echo 'source ~/.yamato/yamato.plugin.zsh' >> ~/.zshrc
 ## 設定
 
 設定ファイルは不要です。
-変えたい場合は、`~/.config/yamato/yamato.toml` に変えたいキーだけを書きます。
+変えたい場合は、`${XDG_CONFIG_HOME:-$HOME/.config}/yamato/yamato.toml` に変えたいキーだけを書きます。
 
 ```toml
 # 1 行目の右側に表示するツールを絞る

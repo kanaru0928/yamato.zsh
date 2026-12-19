@@ -19,7 +19,10 @@
 次の順に探し、最初に見つかった 1 つだけを読みます。
 
 1. `$HOME/yamato.toml`
-2. `$HOME/.config/yamato/yamato.toml`
+2. `${XDG_CONFIG_HOME:-$HOME/.config}/yamato/yamato.toml`
+
+`XDG_CONFIG_HOME` が空か相対パスの場合は `$HOME/.config` を使います。
+バックエンドは環境変数を読むので、`XDG_CONFIG_HOME` は `export` しておきます。
 
 変えたいキーだけを書けば、書かなかったキーには既定値が入ります。
 値には文字列、整数、真偽値、文字列の配列を使えます。
@@ -62,7 +65,7 @@ zsh はプラグインの読み込み時にこのスクリプトを読みます�
 theme = "powerline"
 ```
 
-- `/` を含まない名前は `~/.config/yamato/themes/<名前>.toml` を読みます。
+- `/` を含まない名前は `${XDG_CONFIG_HOME:-$HOME/.config}/yamato/themes/<名前>.toml` を読みます。
 - `/` を含む場合はファイルのパスとして扱います。
   相対パスは設定ファイルのあるディレクトリから、`~/` で始まるパスはホームから探します。
 
