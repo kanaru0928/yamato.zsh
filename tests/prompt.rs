@@ -808,7 +808,8 @@ error_format = "%B%F{red}❯%f%b"
 fn benchmark_prompt() {
     let mut samples = [const { Vec::new() }; 4];
     for _ in 0..30 {
-        let mut p = Prompt::real("");
+        // Leave room for the right side even in a worktree named after the branch.
+        let mut p = Prompt::real("YAMATO_DIR_FORMAT='.'\n");
         samples[0].push(p.started.elapsed());
         let sent = Instant::now();
         p.send("@");
