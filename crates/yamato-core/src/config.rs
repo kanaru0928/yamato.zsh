@@ -12,8 +12,7 @@ use std::{
 };
 use toml::{Table, Value};
 
-/// The directory under `XDG_CONFIG_HOME`, or `~/.config` when it is unset
-/// or not absolute, as the XDG Base Directory Specification says.
+/// The XDG Base Directory Specification ignores a relative path.
 pub fn directory(home: &Path, xdg_config_home: Option<&OsStr>) -> PathBuf {
     xdg_config_home
         .map(Path::new)
@@ -29,11 +28,6 @@ fn find(home: &Path, dir: &Path) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// Reads the configuration file at `path` and the theme it names. A theme
-/// without `/` is a file in the `themes` directory under `dir`; a path is
-/// relative to the configuration file, and `~/` to `home`. Keys in the configuration file
-/// override the theme's, and tables merge key by key. A theme does not
-/// name another theme.
 fn load(home: &Path, dir: &Path, path: &Path) -> Result<Table, String> {
     let mut table = read(path)?;
     let Some(theme) = table.remove("theme") else {
