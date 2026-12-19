@@ -12,7 +12,7 @@ _yamato_defaults() {
   typeset -gi YAMATO_ADD_NEWLINE=${YAMATO_ADD_NEWLINE-1}
   # Formats are prompt strings. Each $name is replaced by an escaped value.
   typeset -g YAMATO_DIR_FORMAT=${YAMATO_DIR_FORMAT-'%B%F{cyan}$path%f%b$lock'}
-  typeset -g YAMATO_DIR_LOCK_FORMAT=${YAMATO_DIR_LOCK_FORMAT-' %F{red}%f'}
+  typeset -g YAMATO_DIR_LOCK_FORMAT=${YAMATO_DIR_LOCK_FORMAT-' %F{red}[ro]%f'}
   typeset -g YAMATO_GIT_FORMAT=${YAMATO_GIT_FORMAT-'%B%F{magenta}git:$branch%f%b$status'}
   typeset -g YAMATO_GIT_STATUS_FORMAT=${YAMATO_GIT_STATUS_FORMAT-' %B%F{red}[$flags]%f%b'}
   typeset -g YAMATO_TOOL_FORMAT=${YAMATO_TOOL_FORMAT-'%B%F{yellow}$name v$version%f%b'}
