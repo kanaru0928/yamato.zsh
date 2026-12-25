@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797705641954,
+  "lastUpdate": 1798170193208,
   "repoUrl": "https://github.com/kanaru0928/yamato.zsh",
   "entries": {
     "Prompt": [
@@ -587,6 +587,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "first arrow with config p95",
             "value": 4.419,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "kanaru0928@gmail.com",
+            "name": "Kanaru Azuma",
+            "username": "kanaru0928"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a18aed92029698fdd0d1691536d95c4e1c5a26d2",
+          "message": "Merge pull request #57 from kanaru0928/fix/toolchain-spacing\n\nfeat(plugin)!: ツールを一つの表示項目にまとめて区切りを設定可能にする",
+          "timestamp": "2026-12-25T12:42:03+09:00",
+          "tree_id": "02cafa2fa314b1f5858e72b2727fbce41f5ea2d3",
+          "url": "https://github.com/kanaru0928/yamato.zsh/commit/a18aed92029698fdd0d1691536d95c4e1c5a26d2"
+        },
+        "date": 1798170192428,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "first arrow p50",
+            "value": 8.493,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow p95",
+            "value": 8.811,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p50",
+            "value": 2.285,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p95",
+            "value": 2.414,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p50",
+            "value": 26.531,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p95",
+            "value": 29.282,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p50",
+            "value": 75.276,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p95",
+            "value": 80.82,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p50",
+            "value": 8.419,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p95",
+            "value": 8.73,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p50",
+            "value": 8.306,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p95",
+            "value": 8.573,
             "unit": "ms"
           }
         ]
