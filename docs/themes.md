@@ -34,6 +34,19 @@ theme = "~/.yamato/themes/dracula.toml"
 
 テーマの一部だけを変えたい場合は、変えたいキーを設定ファイルに書きます。
 
+同梱テーマでは、`tools` のツール間に半角スペースを 1 個入れます。
+たとえば、Catppuccin の配色を使いながらツールを縦線で区切り、Rust だけ背景色を変えるには、次のように指定します。
+
+```toml
+theme = "catppuccin"
+
+[tool]
+separator = " | "
+
+[rust]
+bg = "#fab387"
+```
+
 ## 必要なもの
 
 - Nerd Font：Powerline の区切り記号（`\ue0b0`、`\ue0b2`）や、ブランチ（`\ue0a0`）、鍵、フォルダ、ツールのアイコンを表示するのに使います。
@@ -66,7 +79,7 @@ theme = "~/.yamato/themes/dracula.toml"
 | `os`、`time` | `white` |
 | `dir` | `blue` |
 | `git`、`gcloud` | `green` |
-| `tool` | `yellow` |
+| `tools` | `yellow` |
 | `venv`、`azure` | `cyan` |
 | `aws` | `red` |
 | `kubernetes` | `magenta` |
@@ -99,7 +112,7 @@ theme = "~/.yamato/themes/dracula.toml"
 | `os`、`time` の背景 | `#cdd6f4`（Text） | `#c0caf5`（fg） | `#f8f8f2`（Foreground） |
 | `dir` の背景 | `#89b4fa`（Blue） | `#7aa2f7`（blue） | `#bd93f9`（Purple） |
 | `git` の背景 | `#cba6f7`（Mauve） | `#bb9af7`（magenta） | `#ff79c6`（Pink） |
-| `tool` の背景 | `#f9e2af`（Yellow） | `#e0af68`（yellow） | `#f1fa8c`（Yellow） |
+| `tools` の背景 | `#f9e2af`（Yellow） | `#e0af68`（yellow） | `#f1fa8c`（Yellow） |
 | `venv`、`gcloud` の背景 | `#a6e3a1`（Green） | `#9ece6a`（green） | `#50fa7b`（Green） |
 | `aws` の背景 | `#fab387`（Peach） | `#ff9e64`（orange） | `#ffb86c`（Orange） |
 | `azure` の背景 | `#89dceb`（Sky） | `#7dcfff`（cyan） | `#8be9fd`（Cyan） |

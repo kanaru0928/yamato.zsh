@@ -13,6 +13,7 @@ status_format = " %F{#282a36}$flags%f"
 bg = "#ff79c6"
 
 [tool]
+separator = " "
 format = " %F{#282a36}$name $version%f "
 bg = "#f1fa8c"
 

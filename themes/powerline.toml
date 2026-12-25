@@ -13,6 +13,7 @@ status_format = " %F{black}$flags%f"
 bg = "green"
 
 [tool]
+separator = " "
 format = " %F{black}$name $version%f "
 bg = "yellow"
 
