@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798170193208,
+  "lastUpdate": 1798177330308,
   "repoUrl": "https://github.com/kanaru0928/yamato.zsh",
   "entries": {
     "Prompt": [
@@ -671,6 +671,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "first arrow with config p95",
             "value": 8.573,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "kanaru0928@gmail.com",
+            "name": "Kanaru Azuma",
+            "username": "kanaru0928"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "59dc241e4407e36834150379387659a3d773ca96",
+          "message": "Merge pull request #58 from kanaru0928/feat/pty-snapshots\n\ntest: PTY の表示をテキストで比較し、テーマの画像を生成できるようにする",
+          "timestamp": "2026-12-25T14:41:21+09:00",
+          "tree_id": "a556f0cc95ba874bb4d617f8743fc8a18225b314",
+          "url": "https://github.com/kanaru0928/yamato.zsh/commit/59dc241e4407e36834150379387659a3d773ca96"
+        },
+        "date": 1798177329778,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "first arrow p50",
+            "value": 5.4,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow p95",
+            "value": 5.631,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p50",
+            "value": 1.373,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p95",
+            "value": 1.45,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p50",
+            "value": 19.048,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p95",
+            "value": 21.282,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p50",
+            "value": 37.243,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p95",
+            "value": 39.217,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p50",
+            "value": 4.981,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p95",
+            "value": 5.237,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p50",
+            "value": 4.919,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p95",
+            "value": 5.071,
             "unit": "ms"
           }
         ]
