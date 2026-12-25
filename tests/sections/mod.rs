@@ -1,6 +1,17 @@
 use super::{ARROW, Prompt};
 
-mod screens;
+#[test]
+fn prompt_screens() {
+    let mut actual = String::new();
+    for (name, cols, screen) in yamato_pty::capture(None).unwrap() {
+        actual += &format!(
+            "--- {name} ({cols} columns) ---\n{}\n",
+            visible(&screen).trim_end()
+        );
+    }
+    print!("{actual}");
+    assert_eq!(actual, include_str!("../snapshots/prompt.txt"));
+}
 
 fn project_prompt(extra: &str) -> Prompt {
     Prompt::real(&format!(
@@ -117,19 +128,6 @@ cd src
     p.expect(&format!(".../project/src git:main\r\n{ARROW}"));
 }
 
-fn resize(prompt: &Prompt, cols: u16) {
-    rustix::termios::tcsetwinsize(
-        prompt.master.as_ref().unwrap(),
-        rustix::termios::Winsize {
-            ws_row: 24,
-            ws_col: cols,
-            ws_xpixel: 0,
-            ws_ypixel: 0,
-        },
-    )
-    .unwrap();
-}
-
 #[test]
 fn narrow_header_drops_tools_and_never_wraps() {
     let mut p = project_prompt(
@@ -150,10 +148,10 @@ PATH="$ZDOTDIR/bin:$PATH"
         "東京 git:main [?]{:>62}\r\n{ARROW}",
         "node v20.1.2"
     ));
-    resize(&p, 20);
+    p.session.resize(20);
     p.send("x");
     p.expect(&format!("東京 git:main [?]\r\n{ARROW}"));
-    resize(&p, 60);
+    p.session.resize(60);
     p.send("y");
     p.expect(&format!(
         "東京 git:main [?]{:>42}\r\n{ARROW}",
@@ -204,16 +202,7 @@ PATH="$ZDOTDIR/bin:$PATH"
     let line = format!("{left} {}%{right}", "ab".repeat(24));
     let found = header(&mut p);
     assert!(found.ends_with(&line), "{found:?}");
-    rustix::termios::tcsetwinsize(
-        p.master.as_ref().unwrap(),
-        rustix::termios::Winsize {
-            ws_row: 24,
-            ws_col: 31,
-            ws_xpixel: 0,
-            ws_ypixel: 0,
-        },
-    )
-    .unwrap();
+    p.session.resize(31);
     p.send("x");
     p.expect(&format!("{left}\r\n{ARROW}"));
 }

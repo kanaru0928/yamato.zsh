@@ -893,19 +893,20 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "regex",
+ "resvg",
+ "ttf-parser",
+ "unicode-width",
+ "yamato-pty",
 ]
 
 [[package]]
 name = "yamato"
 version = "0.1.0"
 dependencies = [
- "portable-pty",
- "resvg",
  "rustix",
  "tempfile",
- "ttf-parser",
- "unicode-width",
  "yamato-core",
+ "yamato-pty",
 ]
 
 [[package]]
@@ -917,6 +918,16 @@ dependencies = [
  "serde-saphyr",
  "tempfile",
  "toml",
+]
+
+[[package]]
+name = "yamato-pty"
+version = "0.1.0"
+dependencies = [
+ "portable-pty",
+ "rustix",
+ "tempfile",
+ "yamato-core",
 ]
 
 [[package]]

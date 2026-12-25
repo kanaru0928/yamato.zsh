@@ -95,29 +95,36 @@ impl OutlineBuilder for Outline {
     }
 }
 
-fn glyph(font: &Face, ch: char, x: usize, y: usize, width: usize, bold: bool) -> String {
+fn glyph(
+    font: &Face,
+    ch: char,
+    x: usize,
+    y: usize,
+    width: usize,
+    bold: bool,
+) -> Result<String, String> {
     let mut outline = Outline::default();
-    let id = font.glyph_index(ch).unwrap_or_else(|| {
-        panic!(
-            "font missing {ch} (U+{:04X}), select a Nerd Font Mono with YAMATO_SCREENSHOT_FONT",
+    let id = font.glyph_index(ch).ok_or_else(|| {
+        format!(
+            "font missing {ch} (U+{:04X}), select a Nerd Font Mono with --font",
             ch as u32
         )
-    });
+    })?;
     font.outline_glyph(id, &mut outline)
-        .unwrap_or_else(|| panic!("no outline for {ch}"));
+        .ok_or_else(|| format!("no outline for {ch}"))?;
     let advance = f32::from(font.glyph_hor_advance(id).unwrap());
     let scale = (16.0 / f32::from(font.units_per_em())).min(width as f32 / advance);
     let x = x as f32 + (width as f32 - advance * scale) / 2.0;
     let y =
         y as f32 + 12.0 + (f32::from(font.ascender()) + f32::from(font.descender())) * scale / 2.0;
     let stroke = if bold { 0.4 / scale } else { 0.0 };
-    format!(
+    Ok(format!(
         r#"<path transform="translate({x} {y}) scale({scale} -{scale})" stroke-width="{stroke}" d="{}"/>"#,
         outline.0
-    )
+    ))
 }
 
-pub(super) fn svg(cols: u16, screen: &str, font: Option<&Face>) -> String {
+pub(super) fn svg(cols: u16, screen: &str, font: Option<&Face>) -> Result<String, String> {
     let width = cols * 10 + 32;
     let height = screen.lines().count() * 24 + 32;
     let mut image = format!(
@@ -155,7 +162,7 @@ pub(super) fn svg(cols: u16, screen: &str, font: Option<&Face>) -> String {
                         // Powerline triangles must cover the full cell, including line spacing.
                         '\u{e0b0}' => format!(r#"<path d="M{x} {y}l10 12-10 12Z"/>"#),
                         '\u{e0b2}' => format!(r#"<path d="M{x} {}l10-12v24Z"/>"#, y + 12),
-                        _ if let Some(face) = font => glyph(face, ch, x, y, w, bold),
+                        _ if let Some(face) = font => glyph(face, ch, x, y, w, bold)?,
                         _ => format!(r#"<text x="{x}" y="{}">&#{};</text>"#, y + 18, ch as u32),
                     };
                     writeln!(
@@ -168,7 +175,7 @@ pub(super) fn svg(cols: u16, screen: &str, font: Option<&Face>) -> String {
             }
         }
     }
-    image + "</svg>\n"
+    Ok(image + "</svg>\n")
 }
 
 pub(super) fn rasterize(svg: &str) -> tiny_skia::Pixmap {

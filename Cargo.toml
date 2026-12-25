@@ -4,17 +4,13 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace]
-members = ["crates/yamato-core", "crates/xtask"]
-default-members = [".", "crates/yamato-core", "crates/xtask"]
+members = ["crates/yamato-core", "crates/yamato-pty", "crates/xtask"]
+default-members = [".", "crates/yamato-core", "crates/yamato-pty", "crates/xtask"]
 
 [dependencies]
 yamato-core = { path = "crates/yamato-core" }
 rustix = { version = "1", features = ["termios"] }
 
 [dev-dependencies]
-portable-pty = "0.9"
-resvg = { version = "0.51.0", default-features = false }
-rustix = { version = "1", features = ["event"] }
 tempfile = "3"
-ttf-parser = "0.25.1"
-unicode-width = "0.2"
+yamato-pty = { path = "crates/yamato-pty" }

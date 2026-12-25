@@ -69,28 +69,31 @@ cargo test --test prompt prompt_screens -- --nocapture
 
 意図した変更であれば、出力の `--- initial` から最後の入力行までを確認して期待値を更新し、同じコマンドで再確認します。
 
+テストと画像生成は `crates/yamato-pty` で同じ PTY の操作と画面取得処理を共有します。
+画像生成用の依存は `xtask` の `screenshot` feature で有効になります。
+描画処理の単体テストは `cargo test -p xtask --features screenshot --bin screenshot` で実行します。
+
 ### PR やテーマ紹介用の画像
 
 Linux と macOS で、同じ PTY の表示を PNG と SVG に保存できます。
-たとえば次のコマンドで、手元の等幅フォントと Catppuccin を使った画像を生成します。
+次の例では、手元の等幅フォントと Catppuccin を使います。
 同梱テーマには Nerd Font Mono を推奨します。
 
 ```sh
-YAMATO_SCREENSHOT_FONT="/path/to/MyNerdFontMono-Regular.ttf" \
-  YAMATO_SCREENSHOT_THEME=themes/catppuccin.toml \
-  cargo test --test prompt save_screenshots -- --ignored
+cargo xtask screenshot --theme catppuccin --font "/path/to/MyNerdFontMono-Regular.ttf"
 ```
 
 `target/screenshots/catppuccin/` に初回の `initial`、入力中の `redraw`、幅を縮めた `narrow` をそれぞれ両形式で保存します。
 PR には Git と Rust の情報がそろった `redraw.png` が使えます。
 SVG には字形をパスとして記録するため、閲覧側にはフォントが不要です。
 
-- `YAMATO_SCREENSHOT_THEME` には作成中のテーマの TOML ファイルも指定できます。
+- `--theme` には同梱テーマの名前か、作成中のテーマの TOML ファイルのパスを指定します。
   省略すると既定の配色で `target/screenshots/` に保存します。
-- `YAMATO_SCREENSHOT_FONT` には TTF または OTF のファイルパスを指定します。
+- `--font` には TTF または OTF のファイルパスを指定します。
   必要な文字がないときは Unicode 番号を表示して停止します。
   フォントを用意しなくても、テーマ指定なしであれば等幅テキストの SVG を生成できます。
 
+`YAMATO_SCREENSHOT_THEME` と `YAMATO_SCREENSHOT_FONT` でも指定でき、コマンドの引数が優先されます。
 撮影する項目はディレクトリ、Git、ツール、入力矢印に固定しています。
 撮影時の背景は `#000000`、前景は `#E5E5E5` です。
 ANSI の 16 色と 256 色には [xterm](https://invisible-island.net/xterm/manpage/xterm.html) の既定パレットを使い、24 ビット色にはテーマの指定値をそのまま使います。
@@ -100,13 +103,13 @@ ANSI の 16 色と 256 色には [xterm](https://invisible-island.net/xterm/manp
 
 次のスクリプトで [Nerd Fonts v3.5.1](https://github.com/ryanoasis/nerd-fonts/releases/tag/v3.5.1) の JetBrains Mono Nerd Font Mono を取得できます。
 `gh`、`unzip`、`sha256sum` または `shasum` を使い、アーカイブの SHA-256 を照合してから `target/screenshot-font/` に展開します。
-以降は `YAMATO_SCREENSHOT_FONT` を省略するとこのフォントを使います。
+以降は `--font` と `YAMATO_SCREENSHOT_FONT` を省略するとこのフォントを使います。
 通常のテストや画像生成ではフォントをダウンロードしません。
 
 ```sh
 zsh tests/screenshot-font.zsh
 for theme in themes/*.toml; do
-  YAMATO_SCREENSHOT_THEME="$theme" cargo test --test prompt save_screenshots -- --ignored
+  cargo xtask screenshot --theme "$theme"
 done
 ```
 
