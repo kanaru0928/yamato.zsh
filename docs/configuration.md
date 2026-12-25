@@ -254,6 +254,10 @@ fill_format = " %F{8}$fill%f "
 表示項目のテーブルに背景色 `bg` を指定すると、その項目を Powerline 風のセグメントとして描きます。
 `tools` は全体で 1 つのセグメントになり、区切りを含めて `[tool]` の `bg` を使います。
 `[rust]` などに `bg` を指定すると、そのツールだけ背景色を変更できます。
+`[dir]` に背景色がある場合は `[os]`、`[tool]` に背景色がある場合は `[time]` の背景色が既定で白になります。
+背景色を付けない場合は、該当項目に `bg = ""` を指定します。
+背景色がある OS と時刻は、書式を省略すると Nerd Font のアイコンを使います。
+背景色がなくても、ディレクトリの書式に同梱の `nerdfont` テーマのフォルダ記号（`\uf07b`）があれば OS ロゴを、OS の書式に `$symbol` があれば時計のアイコンを使います。
 左側と入力行では `left_divider`（既定値 `"\ue0b0"`）、右側では `right_divider`（既定値 `"\ue0b2"`）を、隣の背景色との境目に描きます。
 `left_divider` と `right_divider` は最上位のキーとして書きます。
 背景色を指定しない項目との間には `separator` を入れます。
@@ -349,10 +353,10 @@ separator = " "
 format = "%B%F{yellow}$name v$version%f%b"
 
 [os]
-format = "$name"
+format = "%B%F{cyan}$name%f%b"
 
 [time]
-format = "$time"
+format = "%B%F{yellow}$time%f%b"
 
 [aws]
 format = "%F{yellow}aws:$name%f"
