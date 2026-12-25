@@ -120,7 +120,6 @@ impl Prompt {
             env!("CARGO_BIN_EXE_yamato").into()
         };
         let mut command = CommandBuilder::new("zsh");
-        // Keep exported user settings out of the test layouts.
         for (name, _) in std::env::vars_os() {
             if name.as_encoded_bytes().starts_with(b"YAMATO_") {
                 command.env_remove(name);

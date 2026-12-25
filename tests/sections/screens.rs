@@ -48,7 +48,6 @@ cd "$ZDOTDIR/project/src"
 
     // The arrow itself can be styled or replaced by the theme.
     let initial = frame(&p.expect("\x1b[K"), "");
-    // Release the backend only after ZLE has echoed the pending input.
     p.send("echo hello");
     p.expect("hello");
     fs::write(p._home.path().join("show"), "").unwrap();

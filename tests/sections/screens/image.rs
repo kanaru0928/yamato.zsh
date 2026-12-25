@@ -117,8 +117,6 @@ fn glyph(font: &Face, ch: char, x: usize, y: usize, width: usize, bold: bool) ->
     )
 }
 
-// The PTY provides complete rows. Place glyphs on the terminal grid, independent
-// of the advance widths of the font selected for the illustration.
 pub(super) fn svg(cols: u16, screen: &str, font: Option<&Face>) -> String {
     let width = cols * 10 + 32;
     let height = screen.lines().count() * 24 + 32;

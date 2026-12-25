@@ -1,5 +1,4 @@
 #!/usr/bin/env zsh
-# Optional local font for the PTY screenshots. Keep its license and icon credits.
 set -eu
 cd "${0:A:h:h}"
 mkdir -p target/screenshot-font
