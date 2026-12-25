@@ -140,6 +140,7 @@ _yamato_defaults() {
   typeset -g YAMATO_GIT_FORMAT=${YAMATO_GIT_FORMAT-'%B%F{magenta}git:$branch%f%b$status'}
   typeset -g YAMATO_GIT_STATUS_FORMAT=${YAMATO_GIT_STATUS_FORMAT-' %B%F{red}[$flags]%f%b'}
   typeset -g YAMATO_TOOL_FORMAT=${YAMATO_TOOL_FORMAT-'%B%F{yellow}$name v$version%f%b'}
+  typeset -g YAMATO_TOOL_SEPARATOR=${YAMATO_TOOL_SEPARATOR-' '}
   typeset -g YAMATO_VENV_FORMAT=${YAMATO_VENV_FORMAT-'%F{green}$name%f'}
   typeset -g YAMATO_OS_BG=${YAMATO_OS_BG-${YAMATO_DIR_BG:+white}}
   typeset -g YAMATO_TIME_BG=${YAMATO_TIME_BG-${YAMATO_TOOL_BG:+white}}
@@ -592,6 +593,11 @@ _yamato_sections() {
       [[ -z $fields[2] ]] || name+=" ($fields[2])"
       _yamato_add kubernetes "$YAMATO_KUBERNETES_BG" "$YAMATO_KUBERNETES_FORMAT" name=$name context=$fields[1] namespace=$fields[2]
     fi
+    local tool_text tool_bg restore='' group_bg='%k'
+    if [[ -o promptpercent && -n $YAMATO_TOOL_BG ]]; then
+      bgs[tools]=$YAMATO_TOOL_BG
+      group_bg="%K{$YAMATO_TOOL_BG}"
+    fi
     for field in "${(@ps:\t:)_yamato_value[tools]}"; do
       [[ $field == *=* ]] || continue
       name=${field%%=*}
@@ -602,8 +608,23 @@ _yamato_sections() {
         ((! ${+parameters[${var}_BG]})) || bg_var=${var}_BG
       fi
       _yamato_add $name "${(P)bg_var}" "${(P)format_var}" name=$name version=${field#*=}
-      tools+=($name)
+      ((_yamato_enabled[tools])) && [[ -n $REPLY ]] || continue
+      # Replace the two inner padding spaces with the group separator.
+      tool_text=$REPLY
+      if [[ -n $sections[tools] ]]; then
+        sections[tools]="${sections[tools]% }$restore$YAMATO_TOOL_SEPARATOR"
+        tool_text=${tool_text# }
+      fi
+      restore=''
+      if [[ -o promptpercent && $bg_var != YAMATO_TOOL_BG ]]; then
+        tool_bg='%k'
+        [[ -z $bgs[$name] ]] || tool_bg="%K{$bgs[$name]}"
+        sections[tools]+=$tool_bg
+        restore=$group_bg
+      fi
+      sections[tools]+=$tool_text
     done
+    sections[tools]+=$restore
   fi
   if ((_yamato_enabled[dir])); then
     if ((lock)); then
@@ -651,17 +672,9 @@ _yamato_sections() {
 _yamato_join() {
   local side=$1 item bg='' previous='' sep=$YAMATO_SEPARATOR
   local -i started=0
-  local -a keys
   shift
-  for item in "$@"; do
-    if [[ $item == tools ]]; then
-      keys+=("${tools[@]}")
-    else
-      keys+=($item)
-    fi
-  done
   REPLY=''
-  for item in "${keys[@]}"; do
+  for item in "$@"; do
     [[ -n ${sections[$item]} ]] || continue
     bg=${bgs[$item]}
     if [[ $side == left ]]; then
@@ -728,7 +741,6 @@ _yamato_tool_keys() {
 
 _yamato_layout() {
   local -A sections bgs
-  local -a tools
   local REPLY left right input
   local -i width=$((COLUMNS > 1 ? COLUMNS - 1 : 1)) left_width right_width
   local -i fill_width fixed count
@@ -783,7 +795,7 @@ _yamato_layout() {
   settings+=("$_yamato_value[directory]" "$_yamato_value[tools]")
   if [[ -n $_yamato_value[tools] ]]; then
     [[ $_yamato_tool_fields == "$_yamato_value[tools]" ]] || _yamato_tool_keys
-    settings+=("$YAMATO_TOOL_FORMAT" "$YAMATO_TOOL_BG")
+    settings+=("$YAMATO_TOOL_FORMAT" "$YAMATO_TOOL_BG" "$YAMATO_TOOL_SEPARATOR")
     for name in "${_yamato_tool_settings[@]}"; do
       settings+=("${+parameters[$name]}" "${(P)name}")
     done

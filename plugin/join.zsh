@@ -3,17 +3,9 @@
 _yamato_join() {
   local side=$1 item bg='' previous='' sep=$YAMATO_SEPARATOR
   local -i started=0
-  local -a keys
   shift
-  for item in "$@"; do
-    if [[ $item == tools ]]; then
-      keys+=("${tools[@]}")
-    else
-      keys+=($item)
-    fi
-  done
   REPLY=''
-  for item in "${keys[@]}"; do
+  for item in "$@"; do
     [[ -n ${sections[$item]} ]] || continue
     bg=${bgs[$item]}
     if [[ $side == left ]]; then

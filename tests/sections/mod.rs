@@ -233,6 +233,7 @@ chmod +x "$ZDOTDIR"/bin/*
 PATH="$ZDOTDIR/bin:$PATH"
 YAMATO_LEFT=(dir)
 YAMATO_RIGHT=(node rust)
+YAMATO_TOOL_SEPARATOR=" | "
 "#,
     );
     p.expect("node v20.0.0 rust v1.90.0");
@@ -552,6 +553,51 @@ check_clock() {
 }
 
 #[test]
+fn grouped_tools_restore_the_group_background_between_versions() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(
+        home.path().join("yamato.toml"),
+        r#"
+[tool]
+separator = "|"
+format = " $name $version "
+bg = "yellow"
+[rust]
+bg = "red"
+[node]
+bg = ""
+[go]
+format = ""
+"#,
+    )
+    .unwrap();
+    yamato_core::config::sync(home.path(), home.path(), &home.path().join("config.zsh")).unwrap();
+    let output = std::process::Command::new("zsh")
+        .env_clear()
+        .env("LC_ALL", "C.UTF-8")
+        .env("HOME", home.path())
+        .env("YAMATO_CACHE_DIR", home.path())
+        .args([
+            "-ifc",
+            r#"
+source ./yamato.plugin.zsh
+_yamato_same_context
+_yamato_value[tools]=$'rust=1\tgo=2\tnode=3\tpython=4'
+typeset -A sections bgs
+_yamato_sections cached
+print -r -- "$bgs[tools]:$sections[tools]"
+"#,
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "yellow:%K{red} rust 1%K{yellow}|%knode 3%K{yellow}|python 4 \n"
+    );
+}
+
+#[test]
 fn local_segments_fall_back_to_directory_and_tool_styles() {
     for (settings, left, right) in [
         (
@@ -625,15 +671,17 @@ source ./yamato.plugin.zsh
 cd /
 COLUMNS=100 OSTYPE=linux-gnu
 AWS_PROFILE=dev CLOUDSDK_CORE_PROJECT=demo AZURE_SUBSCRIPTION_ID=sub
-_yamato_value=(directory head=main tools rust=1.9 kubernetes $'prod\tteam')
+_yamato_value=(directory head=main tools $'rust=1.9\tnode=22' kubernetes $'prod\tteam')
 _yamato_time=12:34:56
 _yamato_same_context
 _yamato_layout cached
 print -Pr -- "$_yamato_next"
 unset AWS_PROFILE CLOUDSDK_CORE_PROJECT AZURE_SUBSCRIPTION_ID
 _yamato_value[kubernetes]=''
-_yamato_layout cached
-print -Pr -- "$_yamato_next"
+for YAMATO_TOOL_SEPARATOR in ' | ' ''; do
+  _yamato_layout cached
+  print -Pr -- "$_yamato_next"
+done
 _yamato_layout local
 print -Pr -- "$_yamato_next"
 "#,
@@ -647,7 +695,18 @@ print -Pr -- "$_yamato_next"
         );
         let text = visible(&String::from_utf8(output.stdout).unwrap());
         let headers: Vec<_> = text.lines().filter(|l| l.contains("12:34:56")).collect();
-        assert_eq!(headers.len(), 3, "{theme}: {text:?}");
+        assert_eq!(headers.len(), 4, "{theme}: {text:?}");
+        let node = match theme {
+            "powerline" => "node 22",
+            "nerdfont" => "\u{e718} v22",
+            _ => "\u{e718} 22",
+        };
+        for (header, separator) in headers.iter().zip([" ", " | ", ""]) {
+            assert!(
+                header.contains(&format!("1.9{separator}{node}")),
+                "{theme}: {header}"
+            );
+        }
         for header in &headers {
             assert_eq!(header.chars().count(), 99, "{theme}: {header:?}");
             if theme == "nerdfont" {
@@ -661,7 +720,7 @@ print -Pr -- "$_yamato_next"
             }
         }
         let items = [
-            "1.9",
+            node,
             "\u{f0e0f} dev",
             "\u{f11f6} demo",
             "\u{f0805} sub",
@@ -684,10 +743,10 @@ print -Pr -- "$_yamato_next"
             "{theme}: {text}"
         );
         assert!(
-            headers[2]
+            headers[3]
                 .trim_end()
                 .ends_with(&format!("{sep}{}", items[5]))
         );
-        assert!(!headers[2].contains("1.9"));
+        assert!(!headers[3].contains("1.9"));
     }
 }

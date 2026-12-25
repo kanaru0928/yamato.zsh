@@ -224,6 +224,17 @@ untracked = "…"
 
 `separator` は項目の間に入る文字列です。
 
+`tools` は複数のツールを 1 項目として表示します。
+ツール間の区切りは `[tool]` の `separator` で指定します。
+既定は半角スペース 1 個で、空文字にすると区切りを省けます。
+隣り合う書式の末尾と先頭に半角スペースがあれば、それぞれ 1 個ずつ取り除いてから区切りを入れます。
+`right = ["node", "rust"]` のように個別に並べた場合は通常の項目間の区切りを使います。
+
+```toml
+[tool]
+separator = " | "
+```
+
 `fill` は 1 行目の左右の間を埋める文字列です。
 既定値は空白で、`fill = "─"` のように指定すると左右の間に線を引けます。
 `fill_format` の `$fill` 以外の部分を除いた幅を `fill` の繰り返しで埋め、繰り返しに足りない残りは空白で埋めます。
@@ -241,7 +252,8 @@ fill_format = " %F{8}$fill%f "
 ## Powerline
 
 表示項目のテーブルに背景色 `bg` を指定すると、その項目を Powerline 風のセグメントとして描きます。
-ツールは `[tool]` か、`[rust]` のようなツールごとのテーブルの `bg` を使います。
+`tools` は全体で 1 つのセグメントになり、区切りを含めて `[tool]` の `bg` を使います。
+`[rust]` などに `bg` を指定すると、そのツールだけ背景色を変更できます。
 `[dir]` に背景色がある場合は `[os]`、`[tool]` に背景色がある場合は `[time]` の背景色が既定で白になります。
 背景色を付けない場合は、該当項目に `bg = ""` を指定します。
 背景色がある OS と時刻は、書式を省略すると Nerd Font のアイコンを使います。
@@ -262,6 +274,7 @@ status_format = " %F{black}$flags%f"
 bg = "green"
 
 [tool]
+separator = " "
 format = " %F{black}$name $version%f "
 bg = "yellow"
 ```
@@ -336,6 +349,7 @@ staged = "+"
 untracked = "?"
 
 [tool]
+separator = " "
 format = "%B%F{yellow}$name v$version%f%b"
 
 [os]
