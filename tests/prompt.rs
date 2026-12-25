@@ -79,13 +79,34 @@ impl Prompt {
         config: Option<&Path>,
         instant: bool,
     ) -> Self {
-        let home = tempfile::tempdir().unwrap();
         let layout = if child.is_some() {
             "YAMATO_LEFT=()\nYAMATO_RIGHT=()\nYAMATO_INPUT=(git arrow)\nYAMATO_GIT_FORMAT='dummy:$branch'\n"
         } else {
             ""
         };
-        fs::write(home.path().join(".zshrc"), format!("{layout}{RC}{extra}")).unwrap();
+        let mut prompt = Self::spawn(
+            delay,
+            ttl,
+            child,
+            &format!("{layout}{RC}{extra}"),
+            config,
+            instant,
+        );
+        prompt.initial = prompt.expect(ARROW);
+        assert!(!prompt.initial.contains("dummy:"));
+        prompt
+    }
+
+    fn spawn(
+        delay: u64,
+        ttl: u64,
+        child: Option<&str>,
+        rc: &str,
+        config: Option<&Path>,
+        instant: bool,
+    ) -> Self {
+        let home = tempfile::tempdir().unwrap();
+        fs::write(home.path().join(".zshrc"), rc).unwrap();
         let binary = if let Some(script) = child {
             let path = home.path().join("child");
             fs::write(
@@ -155,7 +176,7 @@ impl Prompt {
         let fd = unsafe { BorrowedFd::borrow_raw(pair.master.as_raw_fd().unwrap()) };
         let master = File::from(fd.try_clone_to_owned().unwrap());
         drop(pair.master);
-        let mut prompt = Self {
+        Self {
             master: Some(master),
             child,
             pending: Vec::new(),
@@ -164,10 +185,7 @@ impl Prompt {
             _home: home,
             started,
             initial: String::new(),
-        };
-        prompt.initial = prompt.expect(ARROW);
-        assert!(!prompt.initial.contains("dummy:"));
-        prompt
+        }
     }
     fn send(&mut self, input: &str) {
         self.master

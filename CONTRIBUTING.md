@@ -69,21 +69,50 @@ cargo test --test prompt prompt_screens -- --nocapture
 
 意図した変更であれば、出力の `--- initial` から最後の入力行までを確認して期待値を更新し、同じコマンドで再確認します。
 
-色付きの画像を保存するには、次のコマンドを実行します。
-`target/screenshots/` に `initial.svg`、`redraw.svg`、`narrow.svg` を出力します。
-画像にはプロンプトと入力がある範囲を収め、テストで使う 1 桁幅の文字と ANSI の前景色を再現します。
+### PR やテーマ紹介用の画像
+
+Linux と macOS で、同じ PTY の表示を PNG と SVG に保存できます。
+たとえば次のコマンドで、手元の等幅フォントと Catppuccin を使った画像を生成します。
+同梱テーマには Nerd Font Mono を推奨します。
 
 ```sh
-cargo test --test prompt save_screenshots -- --ignored
+YAMATO_SCREENSHOT_FONT="/path/to/MyNerdFontMono-Regular.ttf" \
+  YAMATO_SCREENSHOT_THEME=themes/catppuccin.toml \
+  cargo test --test prompt save_screenshots -- --ignored
 ```
 
-macOS では標準の `sips` で PNG に変換できます。
+`target/screenshots/catppuccin/` に初回の `initial`、入力中の `redraw`、幅を縮めた `narrow` をそれぞれ両形式で保存します。
+PR には Git と Rust の情報がそろった `redraw.png` が使えます。
+SVG には字形をパスとして記録するため、閲覧側にはフォントが不要です。
+
+- `YAMATO_SCREENSHOT_THEME` には作成中のテーマの TOML ファイルも指定できます。
+  省略すると既定の配色で `target/screenshots/` に保存します。
+- `YAMATO_SCREENSHOT_FONT` には TTF または OTF のファイルパスを指定します。
+  必要な文字がないときは Unicode 番号を表示して停止します。
+  フォントを用意しなくても、テーマ指定なしであれば等幅テキストの SVG を生成できます。
+
+撮影する項目はディレクトリ、Git、ツール、入力矢印に固定しています。
+ANSI の 16 色は撮影用のパレットを使い、256 色と 24 ビットの前景色・背景色にも対応します。
+太字は字形の輪郭を太くして、Powerline の左右の三角形はセルに合わせて描画します。
+
+#### 共通フォントを使う場合
+
+次のスクリプトで [Nerd Fonts v3.5.1](https://github.com/ryanoasis/nerd-fonts/releases/tag/v3.5.1) の JetBrains Mono Nerd Font Mono を取得できます。
+`gh`、`unzip`、`sha256sum` または `shasum` を使い、アーカイブの SHA-256 を照合してから `target/screenshot-font/` に展開します。
+以降は `YAMATO_SCREENSHOT_FONT` を省略するとこのフォントを使います。
+通常のテストや画像生成ではフォントをダウンロードしません。
 
 ```sh
-for image in target/screenshots/{initial,redraw,narrow}.svg; do
-  sips -s format png "$image" --out "${image%.svg}.png"
+zsh tests/screenshot-font.zsh
+for theme in themes/*.toml; do
+  YAMATO_SCREENSHOT_THEME="$theme" cargo test --test prompt save_screenshots -- --ignored
 done
 ```
+
+JetBrains Mono 本体は [SIL Open Font License 1.1](https://openfontlicense.org/ofl-faq/) で、収録アイコンには個別のライセンスがあります。
+画像の公開時には展開先の `OFL.txt` と `README.md` の「Icon sets」を確認し、使用したアイコンの条件に応じてクレジットを添えてください。
+たとえば `nerdfont` のフォルダー記号に使う [Font Awesome Free by Fonticons, Inc.](https://fontawesome.com/license/free) について、Nerd Fonts v3.5.1 の一覧には [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) と記載されています。
+手元のフォントを使う場合も、画像の公開や字形のアウトライン化に関する利用条件を確認してください。
 
 ### ベンチマーク
 

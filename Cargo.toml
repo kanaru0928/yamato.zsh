@@ -13,5 +13,8 @@ rustix = { version = "1", features = ["termios"] }
 
 [dev-dependencies]
 portable-pty = "0.9"
+resvg = { version = "0.51.0", default-features = false }
 rustix = { version = "1", features = ["event"] }
 tempfile = "3"
+ttf-parser = "0.25.1"
+unicode-width = "0.2"

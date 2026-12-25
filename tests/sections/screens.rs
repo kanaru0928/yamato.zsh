@@ -1,5 +1,10 @@
-use super::{ARROW, Prompt, resize, visible};
-use std::{fmt::Write, fs, path::Path};
+use super::{Prompt, resize, visible};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
+
+mod image;
 
 // ZLE clears to the end of the screen before painting a complete prompt.
 // A resize may also repaint the previous layout before yamato recalculates it.
@@ -8,8 +13,14 @@ fn frame(output: &str, marker: &str) -> String {
     body.replace('\r', "") + marker
 }
 
-fn capture() -> [(&'static str, u16, String); 3] {
-    let mut p = Prompt::start(
+fn capture(theme: Option<&Path>) -> [(&'static str, u16, String); 3] {
+    let home = tempfile::tempdir().unwrap();
+    if let Some(theme) = theme {
+        let dir = home.path();
+        fs::copy(theme, dir.join("yamato.toml")).unwrap();
+        yamato_core::config::sync(dir, dir, &dir.join("cache/config.zsh")).unwrap();
+    }
+    let mut p = Prompt::spawn(
         0,
         5000,
         Some(
@@ -21,21 +32,22 @@ request
 "#,
         ),
         r#"
+bindkey -e
 unsetopt prompt_sp
 YAMATO_LEFT=(dir git)
 YAMATO_RIGHT=(tools)
 YAMATO_INPUT=(arrow)
 YAMATO_DIR_DEPTH=2
-YAMATO_DIR_FORMAT='%F{cyan}$path%f'
-YAMATO_GIT_FORMAT='%F{magenta}git:$branch%f$status'
-YAMATO_GIT_STATUS_FORMAT=' %F{red}[$flags]%f'
-YAMATO_TOOL_FORMAT='%F{yellow}$name v$version%f'
+source ./yamato.plugin.zsh
 mkdir -p "$ZDOTDIR/project/src"
 cd "$ZDOTDIR/project/src"
 "#,
+        Some(home.path()),
+        false,
     );
 
-    let initial = frame(&p.initial, ARROW.trim_end());
+    // The arrow itself can be styled or replaced by the theme.
+    let initial = frame(&p.expect("\x1b[K"), "");
     // Release the backend only after ZLE has echoed the pending input.
     p.send("echo hello");
     p.expect("hello");
@@ -54,62 +66,45 @@ cd "$ZDOTDIR/project/src"
 #[test]
 fn prompt_screens() {
     let mut actual = String::new();
-    for (name, cols, screen) in capture() {
-        actual += &format!("--- {name} ({cols} columns) ---\n{}\n", visible(&screen));
+    for (name, cols, screen) in capture(None) {
+        actual += &format!(
+            "--- {name} ({cols} columns) ---\n{}\n",
+            visible(&screen).trim_end()
+        );
     }
     print!("{actual}");
     assert_eq!(actual, include_str!("../snapshots/prompt.txt"));
 }
 
-// The fixture uses single-cell characters and basic foreground colors only.
-fn svg(cols: u16, screen: &str) -> String {
-    let width = cols * 10 + 32;
-    let height = screen.lines().count() * 24 + 32;
-    let mut image = format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="0 0 {width} {height}" font-family="monospace" font-size="16" xml:space="preserve">
-<rect width="{width}" height="{height}" fill="#171923"/>
-"##,
-        width * 2,
-        height * 2
-    );
-    let mut color = "#e6edf3";
-    for (row, line) in screen.lines().enumerate() {
-        let mut x = 16;
-        let y = 34 + row * 24;
-        let mut parts = line.split("\x1b[");
-        let mut run = parts.next().unwrap();
-        loop {
-            let width = run.chars().count() * 10;
-            if !run.trim().is_empty() {
-                let text = run
-                    .replace('&', "&amp;")
-                    .replace('<', "&lt;")
-                    .replace('>', "&gt;");
-                writeln!(image, r#"<text x="{x}" y="{y}" fill="{color}" textLength="{width}" lengthAdjust="spacingAndGlyphs">{text}</text>"#).unwrap();
-            }
-            x += width;
-            let Some(part) = parts.next() else { break };
-            let (code, rest) = part.split_once('m').expect("expected SGR");
-            color = match code {
-                "31" => "#ff7b72",
-                "33" => "#e3b341",
-                "35" => "#d2a8ff",
-                "36" => "#56d4dd",
-                "39" => "#e6edf3",
-                _ => panic!("unexpected color {code}"),
-            };
-            run = rest;
-        }
-    }
-    image + "</svg>\n"
-}
-
 #[test]
 #[ignore = "writes terminal images to target/screenshots"]
 fn save_screenshots() {
-    let dir = Path::new("target/screenshots");
-    fs::create_dir_all(dir).unwrap();
-    for (name, cols, screen) in capture() {
-        fs::write(dir.join(format!("{name}.svg")), svg(cols, &screen)).unwrap();
+    let theme = env::var_os("YAMATO_SCREENSHOT_THEME").map(PathBuf::from);
+    let mut dir = PathBuf::from("target/screenshots");
+    if let Some(path) = &theme {
+        dir.push(path.file_stem().unwrap());
+    }
+    let default_font = Path::new("target/screenshot-font/JetBrainsMonoNerdFontMono-Regular.ttf");
+    let font_path = env::var_os("YAMATO_SCREENSHOT_FONT")
+        .map(PathBuf::from)
+        .or_else(|| default_font.exists().then(|| default_font.to_owned()));
+    let data =
+        font_path.map(|path| fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())));
+    let font = data
+        .as_deref()
+        .map(|bytes| ttf_parser::Face::parse(bytes, 0).expect("invalid font"));
+    assert!(
+        theme.is_none() || font.is_some(),
+        "set YAMATO_SCREENSHOT_FONT to a Nerd Font Mono file (see CONTRIBUTING.md)"
+    );
+    fs::create_dir_all(&dir).unwrap();
+    for (name, cols, screen) in capture(theme.as_deref()) {
+        let svg = image::svg(cols, &screen, font.as_ref());
+        if font.is_some() {
+            image::rasterize(&svg)
+                .save_png(dir.join(format!("{name}.png")))
+                .unwrap();
+        }
+        fs::write(dir.join(format!("{name}.svg")), svg).unwrap();
     }
 }
