@@ -3,9 +3,9 @@ use std::fmt::Write;
 use ttf_parser::{Face, OutlineBuilder};
 use unicode_width::UnicodeWidthChar;
 
-const PALETTE: [u32; 16] = [
-    0x171923, 0xff7b72, 0x7ee787, 0xe3b341, 0x58a6ff, 0xd2a8ff, 0x56d4dd, 0xe6edf3, 0x808896,
-    0xffa198, 0xaff5b4, 0xf2cc60, 0x79c0ff, 0xe2c5ff, 0xa5f5ff, 0xffffff,
+const XTERM_COLORS: [u32; 16] = [
+    0x000000, 0xcd0000, 0x00cd00, 0xcdcd00, 0x0000ee, 0xcd00cd, 0x00cdcd, 0xe5e5e5, 0x7f7f7f,
+    0xff0000, 0x00ff00, 0xffff00, 0x5c5cff, 0xff00ff, 0x00ffff, 0xffffff,
 ];
 
 struct Style {
@@ -17,8 +17,8 @@ struct Style {
 impl Default for Style {
     fn default() -> Self {
         Self {
-            fg: PALETTE[7],
-            bg: PALETTE[0],
+            fg: XTERM_COLORS[7],
+            bg: XTERM_COLORS[0],
             bold: false,
         }
     }
@@ -32,12 +32,12 @@ impl Style {
                 0 => *self = Self::default(),
                 1 => self.bold = true,
                 22 => self.bold = false,
-                30..=37 => self.fg = PALETTE[(code - 30) as usize],
-                40..=47 => self.bg = PALETTE[(code - 40) as usize],
-                90..=97 => self.fg = PALETTE[(code - 90 + 8) as usize],
-                100..=107 => self.bg = PALETTE[(code - 100 + 8) as usize],
-                39 => self.fg = PALETTE[7],
-                49 => self.bg = PALETTE[0],
+                30..=37 => self.fg = XTERM_COLORS[(code - 30) as usize],
+                40..=47 => self.bg = XTERM_COLORS[(code - 40) as usize],
+                90..=97 => self.fg = XTERM_COLORS[(code - 90 + 8) as usize],
+                100..=107 => self.bg = XTERM_COLORS[(code - 100 + 8) as usize],
+                39 => self.fg = XTERM_COLORS[7],
+                49 => self.bg = XTERM_COLORS[0],
                 38 | 48 => {
                     let color = match codes.next() {
                         Some(2) => u32::from_be_bytes([
@@ -47,7 +47,7 @@ impl Style {
                             codes.next().unwrap(),
                         ]),
                         Some(5) => match codes.next().unwrap() {
-                            n @ 0..=15 => PALETTE[n as usize],
+                            n @ 0..=15 => XTERM_COLORS[n as usize],
                             n @ 16..=231 => {
                                 let n = n - 16;
                                 let level = |i: u8| if i == 0 { 0 } else { 55 + i * 40 };
@@ -126,7 +126,7 @@ pub(super) fn svg(cols: u16, screen: &str, font: Option<&Face>) -> String {
 "##,
         width * 2,
         height * 2,
-        PALETTE[0]
+        XTERM_COLORS[0]
     );
     let mut style = Style::default();
     for (row, line) in screen.lines().enumerate() {
@@ -143,7 +143,7 @@ pub(super) fn svg(cols: u16, screen: &str, font: Option<&Face>) -> String {
             for ch in text.chars() {
                 let w = ch.width().expect("unexpected control character") * 10;
                 let Style { fg, bg, bold } = style;
-                if bg != PALETTE[0] {
+                if bg != XTERM_COLORS[0] {
                     writeln!(
                         image,
                         r##"<rect x="{x}" y="{y}" width="{w}" height="24" fill="#{bg:06x}"/>"##
@@ -183,17 +183,20 @@ pub(super) fn rasterize(svg: &str) -> tiny_skia::Pixmap {
 #[test]
 fn theme_colors_reset_independently() {
     let mut style = Style::default();
+    style.apply("31;104");
+    assert_eq!(style.fg, 0xcd0000);
+    assert_eq!(style.bg, 0x5c5cff);
     style.apply("1;38;2;30;30;46;48;2;137;180;250");
     assert!(style.bold);
     assert_eq!(style.fg, 0x1e1e2e);
     assert_eq!(style.bg, 0x89b4fa);
     style.apply("39");
-    assert_eq!(style.fg, PALETTE[7]);
+    assert_eq!(style.fg, 0xe5e5e5);
     assert_eq!(style.bg, 0x89b4fa);
     style.apply("38;5;196;48;5;244");
     assert_eq!(style.fg, 0xff0000);
     assert_eq!(style.bg, 0x808080);
     style.apply("0");
     assert!(!style.bold);
-    assert_eq!(style.bg, PALETTE[0]);
+    assert_eq!(style.bg, 0x000000);
 }
