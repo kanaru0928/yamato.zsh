@@ -47,6 +47,11 @@ _yamato_sections() {
       [[ -z $fields[2] ]] || name+=" ($fields[2])"
       _yamato_add kubernetes "$YAMATO_KUBERNETES_BG" "$YAMATO_KUBERNETES_FORMAT" name=$name context=$fields[1] namespace=$fields[2]
     fi
+    local tool_text tool_bg restore='' group_bg='%k'
+    if [[ -o promptpercent && -n $YAMATO_TOOL_BG ]]; then
+      bgs[tools]=$YAMATO_TOOL_BG
+      group_bg="%K{$YAMATO_TOOL_BG}"
+    fi
     for field in "${(@ps:\t:)_yamato_value[tools]}"; do
       [[ $field == *=* ]] || continue
       name=${field%%=*}
@@ -57,8 +62,23 @@ _yamato_sections() {
         ((! ${+parameters[${var}_BG]})) || bg_var=${var}_BG
       fi
       _yamato_add $name "${(P)bg_var}" "${(P)format_var}" name=$name version=${field#*=}
-      tools+=($name)
+      ((_yamato_enabled[tools])) && [[ -n $REPLY ]] || continue
+      # Replace the two inner padding spaces with the group separator.
+      tool_text=$REPLY
+      if [[ -n $sections[tools] ]]; then
+        sections[tools]="${sections[tools]% }$restore$YAMATO_TOOL_SEPARATOR"
+        tool_text=${tool_text# }
+      fi
+      restore=''
+      if [[ -o promptpercent && $bg_var != YAMATO_TOOL_BG ]]; then
+        tool_bg='%k'
+        [[ -z $bgs[$name] ]] || tool_bg="%K{$bgs[$name]}"
+        sections[tools]+=$tool_bg
+        restore=$group_bg
+      fi
+      sections[tools]+=$tool_text
     done
+    sections[tools]+=$restore
   fi
   if ((_yamato_enabled[dir])); then
     if ((lock)); then

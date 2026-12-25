@@ -27,7 +27,6 @@ _yamato_tool_keys() {
 
 _yamato_layout() {
   local -A sections bgs
-  local -a tools
   local REPLY left right input
   local -i width=$((COLUMNS > 1 ? COLUMNS - 1 : 1)) left_width right_width
   local -i fill_width fixed count
@@ -82,7 +81,7 @@ _yamato_layout() {
   settings+=("$_yamato_value[directory]" "$_yamato_value[tools]")
   if [[ -n $_yamato_value[tools] ]]; then
     [[ $_yamato_tool_fields == "$_yamato_value[tools]" ]] || _yamato_tool_keys
-    settings+=("$YAMATO_TOOL_FORMAT" "$YAMATO_TOOL_BG")
+    settings+=("$YAMATO_TOOL_FORMAT" "$YAMATO_TOOL_BG" "$YAMATO_TOOL_SEPARATOR")
     for name in "${_yamato_tool_settings[@]}"; do
       settings+=("${+parameters[$name]}" "${(P)name}")
     done

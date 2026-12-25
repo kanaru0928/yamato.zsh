@@ -16,6 +16,7 @@ _yamato_defaults() {
   typeset -g YAMATO_GIT_FORMAT=${YAMATO_GIT_FORMAT-'%B%F{magenta}git:$branch%f%b$status'}
   typeset -g YAMATO_GIT_STATUS_FORMAT=${YAMATO_GIT_STATUS_FORMAT-' %B%F{red}[$flags]%f%b'}
   typeset -g YAMATO_TOOL_FORMAT=${YAMATO_TOOL_FORMAT-'%B%F{yellow}$name v$version%f%b'}
+  typeset -g YAMATO_TOOL_SEPARATOR=${YAMATO_TOOL_SEPARATOR-' '}
   typeset -g YAMATO_VENV_FORMAT=${YAMATO_VENV_FORMAT-'%F{green}$name%f'}
   typeset -g YAMATO_OS_FORMAT=${YAMATO_OS_FORMAT-'$name'}
   typeset -g YAMATO_TIME_FORMAT=${YAMATO_TIME_FORMAT-'$time'}
