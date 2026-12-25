@@ -1,5 +1,7 @@
 use super::{ARROW, Prompt};
 
+mod screens;
+
 fn project_prompt(extra: &str) -> Prompt {
     Prompt::real(&format!(
         "YAMATO_LEFT=(dir git)\nYAMATO_RIGHT=(tools)\n{extra}"
@@ -115,6 +117,19 @@ cd src
     p.expect(&format!(".../project/src git:main\r\n{ARROW}"));
 }
 
+fn resize(prompt: &Prompt, cols: u16) {
+    rustix::termios::tcsetwinsize(
+        prompt.master.as_ref().unwrap(),
+        rustix::termios::Winsize {
+            ws_row: 24,
+            ws_col: cols,
+            ws_xpixel: 0,
+            ws_ypixel: 0,
+        },
+    )
+    .unwrap();
+}
+
 #[test]
 fn narrow_header_drops_tools_and_never_wraps() {
     let mut p = project_prompt(
@@ -131,18 +146,6 @@ chmod +x "$ZDOTDIR/bin/node"
 PATH="$ZDOTDIR/bin:$PATH"
 "#,
     );
-    let resize = |prompt: &Prompt, cols| {
-        rustix::termios::tcsetwinsize(
-            prompt.master.as_ref().unwrap(),
-            rustix::termios::Winsize {
-                ws_row: 24,
-                ws_col: cols,
-                ws_xpixel: 0,
-                ws_ypixel: 0,
-            },
-        )
-        .unwrap();
-    };
     p.expect(&format!(
         "東京 git:main [?]{:>62}\r\n{ARROW}",
         "node v20.1.2"

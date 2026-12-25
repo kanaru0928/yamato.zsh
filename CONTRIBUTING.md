@@ -56,6 +56,37 @@ cargo xtask build-plugin
 ## テストとベンチマーク
 
 `cargo test` は共通コアの単体テストと、対話 zsh の PTY テストを実行します。
+
+### PTY のスナップショット
+
+対話 zsh に生成済みのプラグインを読み込み、80 桁での初回表示、入力中に Git と Rust の情報が届いた直後、30 桁に縮めた後の表示を確認します。
+ディレクトリ名とバックエンドの応答はテスト用に固定しています。
+色などの制御シーケンスを除き、空行と左右の間隔を含めて `tests/snapshots/prompt.txt` と比較します。
+
+```sh
+cargo test --test prompt prompt_screens -- --nocapture
+```
+
+意図した変更であれば、出力の `--- initial` から最後の入力行までを確認して期待値を更新し、同じコマンドで再確認します。
+
+色付きの画像を保存するには、次のコマンドを実行します。
+`target/screenshots/` に `initial.svg`、`redraw.svg`、`narrow.svg` を出力します。
+画像にはプロンプトと入力がある範囲を収め、テストで使う 1 桁幅の文字と ANSI の前景色を再現します。
+
+```sh
+cargo test --test prompt save_screenshots -- --ignored
+```
+
+macOS では標準の `sips` で PNG に変換できます。
+
+```sh
+for image in target/screenshots/{initial,redraw,narrow}.svg; do
+  sips -s format png "$image" --out "${image%.svg}.png"
+done
+```
+
+### ベンチマーク
+
 ベンチマークは Git と rustc が使えるこのリポジトリ内で、ほかのテストと分けて実行します。
 
 ```sh

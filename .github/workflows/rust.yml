@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths: &paths
       - "**.rs"
+      - "tests/snapshots/**"
       - "**/Cargo.toml"
       - Cargo.lock
       - .cargo/**
