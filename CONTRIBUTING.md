@@ -56,6 +56,70 @@ cargo xtask build-plugin
 ## テストとベンチマーク
 
 `cargo test` は共通コアの単体テストと、対話 zsh の PTY テストを実行します。
+
+### PTY のスナップショット
+
+対話 zsh に生成済みのプラグインを読み込み、80 桁での初回表示、入力中に Git と Rust の情報が届いた直後、30 桁に縮めた後の表示を確認します。
+ディレクトリ名とバックエンドの応答はテスト用に固定しています。
+色などの制御シーケンスを除き、空行と左右の間隔を含めて `tests/snapshots/prompt.txt` と比較します。
+
+```sh
+cargo test --test prompt prompt_screens -- --nocapture
+```
+
+意図した変更であれば、出力の `--- initial` から最後の入力行までを確認して期待値を更新し、同じコマンドで再確認します。
+
+テストと画像生成は `crates/yamato-pty` で同じ PTY の操作と画面取得処理を共有します。
+画像生成用の依存は `xtask` の `screenshot` feature で有効になります。
+描画処理の単体テストは `cargo test -p xtask --features screenshot --bin screenshot` で実行します。
+
+### PR やテーマ紹介用の画像
+
+Linux と macOS で、同じ PTY の表示を PNG と SVG に保存できます。
+次の例では、手元の等幅フォントと Catppuccin を使います。
+同梱テーマには Nerd Font Mono を推奨します。
+
+```sh
+cargo xtask screenshot --theme catppuccin --font "/path/to/MyNerdFontMono-Regular.ttf"
+```
+
+`target/screenshots/catppuccin/` に初回の `initial`、入力中の `redraw`、幅を縮めた `narrow` をそれぞれ両形式で保存します。
+PR には Git と Rust の情報がそろった `redraw.png` が使えます。
+SVG には字形をパスとして記録するため、閲覧側にはフォントが不要です。
+
+- `--theme` には同梱テーマの名前か、作成中のテーマの TOML ファイルのパスを指定します。
+  省略すると既定の配色で `target/screenshots/` に保存します。
+- `--font` には TTF または OTF のファイルパスを指定します。
+  必要な文字がないときは Unicode 番号を表示して停止します。
+  フォントを用意しなくても、テーマ指定なしであれば等幅テキストの SVG を生成できます。
+
+`YAMATO_SCREENSHOT_THEME` と `YAMATO_SCREENSHOT_FONT` でも指定でき、コマンドの引数が優先されます。
+撮影する項目はディレクトリ、Git、ツール、入力矢印に固定しています。
+撮影時の背景は `#000000`、前景は `#E5E5E5` です。
+ANSI の 16 色と 256 色には [xterm](https://invisible-island.net/xterm/manpage/xterm.html) の既定パレットを使い、24 ビット色にはテーマの指定値をそのまま使います。
+太字は字形の輪郭を太くして、Powerline の左右の三角形はセルに合わせて描画します。
+
+#### 共通フォントを使う場合
+
+次のスクリプトで [Nerd Fonts v3.5.1](https://github.com/ryanoasis/nerd-fonts/releases/tag/v3.5.1) の JetBrains Mono Nerd Font Mono を取得できます。
+`gh`、`unzip`、`sha256sum` または `shasum` を使い、アーカイブの SHA-256 を照合してから `target/screenshot-font/` に展開します。
+以降は `--font` と `YAMATO_SCREENSHOT_FONT` を省略するとこのフォントを使います。
+通常のテストや画像生成ではフォントをダウンロードしません。
+
+```sh
+zsh tests/screenshot-font.zsh
+for theme in themes/*.toml; do
+  cargo xtask screenshot --theme "$theme"
+done
+```
+
+JetBrains Mono 本体は [SIL Open Font License 1.1](https://openfontlicense.org/ofl-faq/) で、収録アイコンには個別のライセンスがあります。
+画像の公開時には展開先の `OFL.txt` と `README.md` の「Icon sets」を確認し、使用したアイコンの条件に応じてクレジットを添えてください。
+たとえば `nerdfont` のフォルダー記号に使う [Font Awesome Free by Fonticons, Inc.](https://fontawesome.com/license/free) について、Nerd Fonts v3.5.1 の一覧には [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) と記載されています。
+手元のフォントを使う場合も、画像の公開や字形のアウトライン化に関する利用条件を確認してください。
+
+### ベンチマーク
+
 ベンチマークは Git と rustc が使えるこのリポジトリ内で、ほかのテストと分けて実行します。
 
 ```sh

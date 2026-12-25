@@ -1,16 +1,12 @@
 #![cfg(unix)]
 
-use portable_pty::{Child, CommandBuilder, PtySize, native_pty_system};
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use std::{
-    fs::{self, File},
-    io::{Read, Write},
-    os::{fd::BorrowedFd, unix::fs::PermissionsExt},
-    path::{Path, PathBuf},
+    fs,
+    path::Path,
     thread::sleep,
     time::{Duration, Instant},
 };
-use tempfile::TempDir;
+use yamato_pty::{Backend, Session};
 
 mod sections;
 
@@ -35,13 +31,7 @@ bindkey '^]' _snapshot
 "#;
 
 struct Prompt {
-    master: Option<File>,
-    child: Box<dyn Child + Send + Sync>,
-    pending: Vec<u8>,
-    timeout: Duration,
-    finished: bool,
-    _home: TempDir,
-    started: Instant,
+    session: Session,
     initial: String,
 }
 
@@ -79,133 +69,26 @@ impl Prompt {
         config: Option<&Path>,
         instant: bool,
     ) -> Self {
-        let home = tempfile::tempdir().unwrap();
         let layout = if child.is_some() {
             "YAMATO_LEFT=()\nYAMATO_RIGHT=()\nYAMATO_INPUT=(git arrow)\nYAMATO_GIT_FORMAT='dummy:$branch'\n"
         } else {
             ""
         };
-        fs::write(home.path().join(".zshrc"), format!("{layout}{RC}{extra}")).unwrap();
-        let binary = if let Some(script) = child {
-            let path = home.path().join("child");
-            fs::write(
-                &path,
-                format!("#!/bin/zsh -f\n{}\n{script}\n", include_str!("fixture.zsh")),
-            )
-            .unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
-            path
-        } else {
-            env!("CARGO_BIN_EXE_yamato").into()
+        let backend = match child {
+            Some(script) => Backend::Fixture { script, delay, ttl },
+            None => Backend::Binary(Path::new(env!("CARGO_BIN_EXE_yamato"))),
         };
-        let mut command = CommandBuilder::new("zsh");
-        command.args(["-di"]);
-        command.cwd(env!("CARGO_MANIFEST_DIR"));
-        command.env("TERM", "xterm-256color");
-        // The prompt is multibyte, so do not depend on the runner's locale.
-        command.env("LC_ALL", "C.UTF-8");
-        command.env("ZDOTDIR", home.path());
-        command.env("YAMATO_BIN", binary);
-        // Never read the configuration of the real user or replace its
-        // script. rustup still finds the real toolchains.
-        if let Some(real) = std::env::var_os("HOME").map(PathBuf::from) {
-            for (name, dir) in [("RUSTUP_HOME", ".rustup"), ("CARGO_HOME", ".cargo")] {
-                if std::env::var_os(name).is_none() {
-                    command.env(name, real.join(dir));
-                }
-            }
-        }
-        let config = config.unwrap_or(home.path());
-        command.env("HOME", config);
-        for name in [
-            "XDG_CONFIG_HOME",
-            "AWS_PROFILE",
-            "AWS_REGION",
-            "AWS_DEFAULT_REGION",
-            "CLOUDSDK_CORE_PROJECT",
-            "GOOGLE_CLOUD_PROJECT",
-            "AZURE_SUBSCRIPTION_ID",
-            "KUBECONFIG",
-        ] {
-            command.env_remove(name);
-        }
-        command.env("YAMATO_CACHE_DIR", config.join("cache"));
-        command.env("YAMATO_DUMMY_DELAY_MS", delay.to_string());
-        command.env("YAMATO_DUMMY_TTL_MS", ttl.to_string());
-        if instant {
-            command.env("YAMATO_INSTANT", "1");
-        }
-        let started = Instant::now();
-        let pair = native_pty_system()
-            .openpty(PtySize {
-                cols: 80,
-                rows: 24,
-                ..PtySize::default()
-            })
-            .unwrap();
-        let child = pair.slave.spawn_command(command).unwrap();
-        drop(pair.slave);
-        // The master stays open while this borrowed descriptor is duplicated.
-        let fd = unsafe { BorrowedFd::borrow_raw(pair.master.as_raw_fd().unwrap()) };
-        let master = File::from(fd.try_clone_to_owned().unwrap());
-        drop(pair.master);
-        let mut prompt = Self {
-            master: Some(master),
-            child,
-            pending: Vec::new(),
-            timeout: Duration::from_secs(3),
-            finished: false,
-            _home: home,
-            started,
-            initial: String::new(),
-        };
-        prompt.initial = prompt.expect(ARROW);
-        assert!(!prompt.initial.contains("dummy:"));
-        prompt
+        let mut session = Session::spawn(backend, &format!("{layout}{RC}{extra}"), config, instant);
+        let initial = session.expect(ARROW);
+        assert!(!initial.contains("dummy:"));
+        Self { session, initial }
     }
+
     fn send(&mut self, input: &str) {
-        self.master
-            .as_mut()
-            .unwrap()
-            .write_all(input.as_bytes())
-            .unwrap();
+        self.session.send(input);
     }
     fn expect(&mut self, marker: &str) -> String {
-        let deadline = Instant::now() + self.timeout;
-        loop {
-            if let Some(pos) = self
-                .pending
-                .windows(marker.len())
-                .position(|w| w == marker.as_bytes())
-            {
-                let matched: Vec<_> = self.pending.drain(..pos + marker.len()).collect();
-                return String::from_utf8_lossy(&matched[..pos]).into_owned();
-            }
-            let remaining = deadline
-                .checked_duration_since(Instant::now())
-                .unwrap_or_default();
-            assert!(
-                !remaining.is_zero(),
-                "missing {marker:?} in {:?}",
-                String::from_utf8_lossy(&self.pending)
-            );
-            let timeout = Timespec {
-                tv_sec: remaining.as_secs() as _,
-                tv_nsec: remaining.subsec_nanos() as _,
-            };
-            let master = self.master.as_mut().unwrap();
-            let mut fds = [PollFd::new(&*master, PollFlags::IN)];
-            match poll(&mut fds, Some(&timeout)) {
-                Err(rustix::io::Errno::INTR) => continue,
-                Err(e) => panic!("poll: {e}"),
-                Ok(0) => continue,
-                Ok(_) => {}
-            }
-            let mut buf = [0; 8192];
-            let n = master.read(&mut buf).expect("reading PTY");
-            assert!(n > 0, "zsh exited while waiting for {marker:?}");
-            self.pending.extend_from_slice(&buf[..n]);
-        }
+        self.session.expect(marker)
     }
     fn snapshot(&mut self, expected: &str) -> String {
         self.send("\x1d");
@@ -213,42 +96,6 @@ impl Prompt {
     }
     fn delay(ms: u64) {
         sleep(Duration::from_millis(ms));
-    }
-
-    fn close(&mut self) -> Result<(), String> {
-        if self.finished {
-            return Ok(());
-        }
-        drop(self.master.take());
-        let deadline = Instant::now() + Duration::from_secs(1);
-        loop {
-            match self.child.try_wait() {
-                Ok(Some(_)) => {
-                    self.finished = true;
-                    return Ok(());
-                }
-                Ok(None) if Instant::now() < deadline => sleep(Duration::from_millis(10)),
-                result => {
-                    let killed = self.child.kill();
-                    let reaped = self.child.wait();
-                    self.finished = true;
-                    return Err(format!(
-                        "zsh did not exit after PTY close: {result:?}; kill: {killed:?}; wait: {reaped:?}"
-                    ));
-                }
-            }
-        }
-    }
-}
-
-impl Drop for Prompt {
-    fn drop(&mut self) {
-        if let Err(error) = self.close() {
-            if !std::thread::panicking() {
-                panic!("{error}");
-            }
-            eprintln!("{error}");
-        }
     }
 }
 
@@ -263,13 +110,13 @@ fn pty_read_preserves_unmatched_output() {
 #[test]
 fn pty_read_times_out_and_can_resume() {
     let mut p = Prompt::start(3000, 5000, None, "");
-    p.timeout = Duration::from_millis(100);
+    p.session.timeout = Duration::from_millis(100);
     let start = Instant::now();
     let result =
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.expect("never-arrives")));
     assert!(result.is_err());
-    assert!(start.elapsed() >= p.timeout);
-    p.timeout = Duration::from_secs(3);
+    assert!(start.elapsed() >= p.session.timeout);
+    p.session.timeout = Duration::from_secs(3);
     p.snapshot("1,1,empty,,0,");
 }
 
@@ -279,20 +126,20 @@ fn pty_close_reaps_unresponsive_shell() {
     p.send("trap '' HUP; zmodload zsh/zselect; print -r -- REA''DY; while true; do zselect -t 50; done\r");
     p.expect("READY");
     let started = Instant::now();
-    assert!(p.close().is_err());
+    assert!(p.session.close().is_err());
     assert!(started.elapsed() >= Duration::from_secs(1));
 }
 
 #[test]
 fn cold_start_and_edit() {
     let mut p = Prompt::start(700, 5000, None, "");
-    let arrow = p.started.elapsed();
+    let arrow = p.session.started.elapsed();
     p.send("e");
     assert!(!p.expect("e").contains("dummy:"));
-    let key = p.started.elapsed();
+    let key = p.session.started.elapsed();
     p.send("cho ac\x02");
     p.expect(&format!("dummy:1 {ARROW}"));
-    let result = p.started.elapsed();
+    let result = p.session.started.elapsed();
     assert!(
         arrow <= key && key < Duration::from_millis(700) && result >= Duration::from_millis(700)
     );
@@ -308,7 +155,7 @@ fn cold_start_and_edit() {
 #[test]
 fn instant_prompt_paints_before_startup_files_finish() {
     let mut p = Prompt::instant(100, "\nsleep 0.5\nprint init-out\nprint init-err >&2\n");
-    assert!(p.started.elapsed() < Duration::from_millis(500));
+    assert!(p.session.started.elapsed() < Duration::from_millis(500));
     // Keys typed before the line editor starts become its input.
     p.send("ec");
     // The paint and the partial-line mark after it are erased first.
@@ -618,7 +465,7 @@ fn commands_during_refresh_need_one_more_fetch() {
 #[test]
 fn stalled_child_does_not_block_input() {
     let mut p = Prompt::start(300, 5000, Some("zselect -t 3000"), "");
-    p.timeout = Duration::from_secs(1);
+    p.session.timeout = Duration::from_secs(1);
     p.send(&format!("{}echo alive\r", "\r".repeat(100)));
     p.expect("alive\r\n");
     p.snapshot("1,1,empty,,0,");
@@ -834,7 +681,7 @@ error_format = "%B%F{red}❯%f%b"
         }
         for _ in 0..30 {
             let p = Prompt::configured(home.path(), "");
-            samples.push(p.started.elapsed());
+            samples.push(p.session.started.elapsed());
         }
     }
     for (name, mut data) in ["first arrow without config", "first arrow with config"]
@@ -857,7 +704,7 @@ fn benchmark_prompt() {
     for _ in 0..30 {
         // Leave room for the right side even in a worktree named after the branch.
         let mut p = Prompt::real("YAMATO_DIR_FORMAT='.'\n");
-        samples[0].push(p.started.elapsed());
+        samples[0].push(p.session.started.elapsed());
         let sent = Instant::now();
         p.send("@");
         p.expect("@");
@@ -868,7 +715,7 @@ fn benchmark_prompt() {
                 break;
             }
         }
-        samples[2].push(p.started.elapsed());
+        samples[2].push(p.session.started.elapsed());
         p.send("\x15");
         let start = Instant::now();
         p.send(&"\r".repeat(100));
