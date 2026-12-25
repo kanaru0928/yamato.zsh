@@ -9,7 +9,6 @@ lock_format = " %F{red}\uf023%f"
 format = "%B%F{magenta}\ue0a0 $branch%f%b$status"
 
 [tool]
-separator = " "
 format = "%B%F{yellow}$name v$version%f%b"
 
 [rust]
