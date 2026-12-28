@@ -6,7 +6,9 @@ use std::{
 
 mod image;
 
-const USAGE: &str = "usage: cargo xtask screenshot [--theme NAME|FILE.toml] [--font FILE]";
+const USAGE: &str =
+    "usage: cargo xtask screenshot [--theme NAME|FILE.toml] [--font FILE] [--tool NAME=VERSION]...
+  --tool NAME=VERSION  Show tools in argument order (default: rust=1.82.0)";
 
 fn main() -> ExitCode {
     match run() {
@@ -21,11 +23,13 @@ fn main() -> ExitCode {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut theme = env::var_os("YAMATO_SCREENSHOT_THEME").map(PathBuf::from);
     let mut font = env::var_os("YAMATO_SCREENSHOT_FONT").map(PathBuf::from);
+    let mut tools = Vec::new();
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--theme" => theme = Some(args.next().ok_or(USAGE)?.into()),
             "--font" => font = Some(args.next().ok_or(USAGE)?.into()),
+            "--tool" => tools.push(args.next().ok_or(USAGE)?),
             "--help" | "-h" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -59,7 +63,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    let screens = yamato_pty::capture(theme.as_deref()).map_err(|e| match &theme {
+    let screens = yamato_pty::capture(theme.as_deref(), &tools).map_err(|e| match &theme {
         Some(path) => format!("{}: {e}", path.display()),
         None => e.to_string(),
     })?;

@@ -100,7 +100,7 @@ Git の情報とツールのバージョンを得るため、バックエンド�
 ## テーマのスクリーンショットを更新する
 
 [同梱のテーマ](docs/themes.md) に載せる画像は、共通フォントと `cargo xtask screenshot` を使って生成します。
-たとえば `dracula` を更新する場合は、Git と Rust の情報がそろった `redraw.png` を使います。
+たとえば `dracula` を更新する場合は、Git とツールの情報がそろった `redraw.png` を使います。
 
 ```zsh
 zsh tests/screenshot-font.zsh
@@ -108,7 +108,9 @@ cargo xtask screenshot --theme dracula
 cp target/screenshots/dracula/redraw.png docs/themes/dracula.png
 ```
 
-全テーマをまとめて生成する手順は [開発ガイド](CONTRIBUTING.md#共通フォントを使う場合) を参照してください。
+撮影時に表示するツールとバージョンは `--tool node=22.14.0 --tool python=3.13.2` のように指定できます。
+省略時は Rust 1.82.0 を表示します。
+詳しい指定方法や全テーマをまとめて生成する手順は [開発ガイド](CONTRIBUTING.md#pr-やテーマ紹介用の画像) を参照してください。
 
 ## ライセンス
 

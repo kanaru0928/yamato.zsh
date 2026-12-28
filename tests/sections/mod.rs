@@ -3,7 +3,7 @@ use super::{ARROW, Prompt};
 #[test]
 fn prompt_screens() {
     let mut actual = String::new();
-    for (name, cols, screen) in yamato_pty::capture(None).unwrap() {
+    for (name, cols, screen) in yamato_pty::capture(None, &[]).unwrap() {
         actual += &format!(
             "--- {name} ({cols} columns) ---\n{}\n",
             visible(&screen).trim_end()
@@ -11,6 +11,30 @@ fn prompt_screens() {
     }
     print!("{actual}");
     assert_eq!(actual, include_str!("../snapshots/prompt.txt"));
+}
+
+#[test]
+fn screenshot_tools_replace_rust_in_argument_order() {
+    let tools = ["python=3.13.2".into(), "node=22.14.0".into()];
+    let [_, (_, _, redraw), _] = yamato_pty::capture(None, &tools).unwrap();
+    let text = visible(&redraw);
+    assert!(text.contains("python v3.13.2 node v22.14.0"), "{text}");
+    assert!(!text.contains("rust"));
+}
+
+#[test]
+fn screenshot_rejects_invalid_tools() {
+    for field in [
+        "node",
+        "=22",
+        "node=",
+        "unknown=1",
+        "node=22\trust=1",
+        "node=22\n",
+    ] {
+        let error = yamato_pty::capture(None, &[field.into()]).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    }
 }
 
 fn project_prompt(extra: &str) -> Prompt {
