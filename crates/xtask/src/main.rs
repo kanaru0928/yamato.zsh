@@ -1,19 +1,29 @@
-//! Usage: cargo xtask build-plugin [--check]
-//!
-//! Writes yamato.plugin.zsh. With --check, fails instead of writing when it
-//! is out of date.
-
 use std::path::Path;
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::{env, fs};
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    let check = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+    let check = match &args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["screenshot", options @ ..] => {
+            return match Command::new(env!("CARGO"))
+                .args(["run", "--quiet", "-p", "xtask"])
+                .args(["--features", "screenshot", "--bin", "screenshot", "--"])
+                .args(options)
+                .status()
+            {
+                Ok(status) if status.success() => ExitCode::SUCCESS,
+                Ok(_) => ExitCode::FAILURE,
+                Err(error) => {
+                    eprintln!("cargo: {error}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         ["build-plugin"] => false,
         ["build-plugin", "--check"] => true,
         _ => {
-            eprintln!("usage: xtask build-plugin [--check]");
+            eprintln!("usage: cargo xtask build-plugin [--check] | screenshot [--help]");
             return ExitCode::from(2);
         }
     };

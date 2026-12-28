@@ -1,0 +1,11 @@
+[package]
+name = "yamato-pty"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+portable-pty = "0.9"
+rustix = { version = "1", features = ["event", "termios"] }
+tempfile = "3"
+yamato-core = { path = "../yamato-core" }

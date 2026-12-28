@@ -3,6 +3,19 @@ name = "xtask"
 version = "0.1.0"
 edition = "2024"
 publish = false
+default-run = "xtask"
+
+[[bin]]
+name = "screenshot"
+path = "src/screenshot/main.rs"
+required-features = ["screenshot"]
+
+[features]
+screenshot = ["dep:resvg", "dep:ttf-parser", "dep:unicode-width", "dep:yamato-pty"]
 
 [dependencies]
 regex = "1.13.2"
+resvg = { version = "0.51", default-features = false, optional = true }
+ttf-parser = { version = "0.25", optional = true }
+unicode-width = { version = "0.2", optional = true }
+yamato-pty = { path = "../yamato-pty", optional = true }

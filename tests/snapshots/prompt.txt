@@ -1,0 +1,12 @@
+--- initial (80 columns) ---
+
+project/src
+❯
+--- redraw (80 columns) ---
+
+project/src git:main [!]                                           rust v1.82.0
+❯ echo hello
+--- narrow (30 columns) ---
+
+project/src git:main [!]
+❯ echo hellox
