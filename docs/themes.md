@@ -25,7 +25,7 @@
 
 ### [tokyonight](../themes/tokyonight.toml)（Tokyo Night）
 
-![青と紫に金色とオレンジを合わせた Tokyo Night のプロンプト](themes/tokyonight.png)
+![青と紫に金色を合わせた Tokyo Night のプロンプト](themes/tokyonight.png)
 
 ### [dracula](../themes/dracula.toml)
 
