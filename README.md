@@ -104,12 +104,12 @@ Git の情報とツールのバージョンを得るため、バックエンド�
 
 ```zsh
 zsh tests/screenshot-font.zsh
-cargo xtask screenshot --theme dracula
+cargo xtask screenshot --theme dracula --tool node=22.14.0 --tool python=3.13.2
 cp target/screenshots/dracula/redraw.png docs/themes/dracula.png
 ```
 
-撮影時に表示するツールとバージョンは `--tool node=22.14.0 --tool python=3.13.2` のように指定できます。
-省略時は Rust 1.82.0 を表示します。
+全テーマで Node.js 22.14.0 と Python 3.13.2 をこの順に表示します。
+`--tool` の省略時は Rust 1.82.0 を表示します。
 詳しい指定方法や全テーマをまとめて生成する手順は [開発ガイド](CONTRIBUTING.md#pr-やテーマ紹介用の画像) を参照してください。
 
 ## ライセンス

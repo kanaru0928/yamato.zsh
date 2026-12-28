@@ -117,7 +117,7 @@ ANSI の 16 色と 256 色には [xterm](https://invisible-island.net/xterm/manp
 ```sh
 zsh tests/screenshot-font.zsh
 for theme in themes/*.toml; do
-  cargo xtask screenshot --theme "$theme"
+  cargo xtask screenshot --theme "$theme" --tool node=22.14.0 --tool python=3.13.2
 done
 ```
 
