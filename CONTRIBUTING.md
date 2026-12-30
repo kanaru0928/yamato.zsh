@@ -84,7 +84,7 @@ cargo xtask screenshot --theme catppuccin --font "/path/to/MyNerdFontMono-Regula
 ```
 
 `target/screenshots/catppuccin/` に初回の `initial`、入力中の `redraw`、幅を縮めた `narrow` をそれぞれ両形式で保存します。
-PR には Git と Rust の情報がそろった `redraw.png` が使えます。
+PR には Git とツールの情報がそろった `redraw.png` が使えます。
 SVG には字形をパスとして記録するため、閲覧側にはフォントが不要です。
 
 - `--theme` には同梱テーマの名前か、作成中のテーマの TOML ファイルのパスを指定します。
@@ -92,8 +92,16 @@ SVG には字形をパスとして記録するため、閲覧側にはフォン�
 - `--font` には TTF または OTF のファイルパスを指定します。
   必要な文字がないときは Unicode 番号を表示して停止します。
   フォントを用意しなくても、テーマ指定なしであれば等幅テキストの SVG を生成できます。
+- `--tool` には [ツールの識別名](crates/yamato-core/src/catalog.rs) とバージョンを `node=22.14.0` の形式で指定します。
+  省略時は `rust=1.82.0` を使います。
+  複数回指定すると、指定したツールだけを引数の順に表示します。
+  右側の表示が画面幅に収まらない場合は、通常のプロンプトと同様に非表示になります。
 
-`YAMATO_SCREENSHOT_THEME` と `YAMATO_SCREENSHOT_FONT` でも指定でき、コマンドの引数が優先されます。
+```sh
+cargo xtask screenshot --theme dracula --tool node=22.14.0 --tool python=3.13.2
+```
+
+テーマとフォントは `YAMATO_SCREENSHOT_THEME` と `YAMATO_SCREENSHOT_FONT` でも指定でき、コマンドの引数が優先されます。
 撮影する項目はディレクトリ、Git、ツール、入力矢印に固定しています。
 撮影時の背景は `#000000`、前景は `#E5E5E5` です。
 ANSI の 16 色と 256 色には [xterm](https://invisible-island.net/xterm/manpage/xterm.html) の既定パレットを使い、24 ビット色にはテーマの指定値をそのまま使います。
@@ -109,7 +117,7 @@ ANSI の 16 色と 256 色には [xterm](https://invisible-island.net/xterm/manp
 ```sh
 zsh tests/screenshot-font.zsh
 for theme in themes/*.toml; do
-  cargo xtask screenshot --theme "$theme"
+  cargo xtask screenshot --theme "$theme" --tool node=22.14.0 --tool python=3.13.2
 done
 ```
 

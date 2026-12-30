@@ -97,6 +97,21 @@ Git の情報とツールのバージョンを得るため、バックエンド�
 - [ベンチマーク](https://kanaru0928.github.io/yamato.zsh/dev/bench/): `main` での初回表示までの時間の推移
 - [開発に参加する](CONTRIBUTING.md): ビルド、テスト、リリース
 
+## テーマのスクリーンショットを更新する
+
+[同梱のテーマ](docs/themes.md) に載せる画像は、共通フォントと `cargo xtask screenshot` を使って生成します。
+たとえば `dracula` を更新する場合は、Git とツールの情報がそろった `redraw.png` を使います。
+
+```zsh
+zsh tests/screenshot-font.zsh
+cargo xtask screenshot --theme dracula --tool node=22.14.0 --tool python=3.13.2
+cp target/screenshots/dracula/redraw.png docs/themes/dracula.png
+```
+
+全テーマで Node.js 22.14.0 と Python 3.13.2 をこの順に表示します。
+`--tool` の省略時は Rust 1.82.0 を表示します。
+詳しい指定方法や全テーマをまとめて生成する手順は [開発ガイド](CONTRIBUTING.md#pr-やテーマ紹介用の画像) を参照してください。
+
 ## ライセンス
 
 [MIT License](LICENSE)

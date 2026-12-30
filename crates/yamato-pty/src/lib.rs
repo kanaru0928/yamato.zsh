@@ -220,8 +220,36 @@ fn frame(output: &str, marker: &str) -> String {
 
 pub type Screen = (&'static str, u16, String);
 
-pub fn capture(theme: Option<&Path>) -> std::io::Result<[Screen; 3]> {
+fn tool_fields(tools: &[String]) -> std::io::Result<String> {
+    if tools.is_empty() {
+        return Ok("rust=1.82.0".into());
+    }
+    for field in tools {
+        let (name, version) = field.split_once('=').unwrap_or_default();
+        if name.is_empty()
+            || version.is_empty()
+            || version.contains('=')
+            || version.contains(char::is_whitespace)
+            || field.contains(char::is_control)
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("expected --tool NAME=VERSION, got {field:?}"),
+            ));
+        }
+        if !yamato_core::DEFAULTS.iter().any(|tool| tool.name == name) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("unknown tool: {name}"),
+            ));
+        }
+    }
+    Ok(tools.join("\t"))
+}
+
+pub fn capture(theme: Option<&Path>, tools: &[String]) -> std::io::Result<[Screen; 3]> {
     let home = tempfile::tempdir()?;
+    fs::write(home.path().join("tools"), tool_fields(tools)?)?;
     if let Some(theme) = theme {
         let dir = home.path();
         fs::copy(theme, dir.join("yamato.toml"))?;
@@ -234,7 +262,8 @@ pub fn capture(theme: Option<&Path>) -> std::io::Result<[Screen; 3]> {
             script: r#"
 request || exit 1
 until [[ -e "$ZDOTDIR/show" ]]; do zselect -t 1; done
-print -r -- "$id directory 9999999999999"$'\thead=main\tmodified\n'"$id tools 9999999999999"$'\trust=1.82.0\n'"$id done"
+tools=$(<"$HOME/tools")
+print -r -- "$id directory 9999999999999"$'\thead=main\tmodified\n'"$id tools 9999999999999"$'\t'"$tools"$'\n'"$id done"
 request
 "#,
         },
@@ -258,7 +287,7 @@ cd "$ZDOTDIR/project/src"
     p.send("echo hello");
     p.expect("hello");
     fs::write(p.home.path().join("show"), "")?;
-    let edited = frame(&p.expect("hello"), "hello");
+    let edited = frame(&p.expect("echo hello"), "echo hello");
     p.resize(30);
     p.send("x");
     let narrow = frame(&p.expect("x"), "x");
