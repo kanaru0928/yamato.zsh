@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798177330308,
+  "lastUpdate": 1798634763734,
   "repoUrl": "https://github.com/kanaru0928/yamato.zsh",
   "entries": {
     "Prompt": [
@@ -755,6 +755,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "first arrow with config p95",
             "value": 5.071,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "kanaru0928@gmail.com",
+            "name": "Kanaru Azuma",
+            "username": "kanaru0928"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e3157841a9b4e9a0faa528e00de62d53e4f78332",
+          "message": "Merge pull request #59 from kanaru0928/docs/theme-screenshots\n\ndocs: 同梱テーマをスクリーンショットで比較できるようにする",
+          "timestamp": "2026-12-30T21:45:11+09:00",
+          "tree_id": "70b266245c84325723a7bf354bd7e71493d54c1c",
+          "url": "https://github.com/kanaru0928/yamato.zsh/commit/e3157841a9b4e9a0faa528e00de62d53e4f78332"
+        },
+        "date": 1798634763405,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "first arrow p50",
+            "value": 7.17,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow p95",
+            "value": 7.266,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p50",
+            "value": 1.781,
+            "unit": "ms"
+          },
+          {
+            "name": "key echo p95",
+            "value": 1.835,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p50",
+            "value": 21.798,
+            "unit": "ms"
+          },
+          {
+            "name": "git + rust p95",
+            "value": 23.865,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p50",
+            "value": 59.359,
+            "unit": "ms"
+          },
+          {
+            "name": "100 empty enters p95",
+            "value": 62.195,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p50",
+            "value": 6.757,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow without config p95",
+            "value": 7.022,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p50",
+            "value": 6.65,
+            "unit": "ms"
+          },
+          {
+            "name": "first arrow with config p95",
+            "value": 6.768,
             "unit": "ms"
           }
         ]
